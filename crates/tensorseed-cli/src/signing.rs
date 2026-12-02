@@ -129,7 +129,7 @@ fn print_claim_summary(path: &Path, c: &ServedClaim, check: &ClaimCheck) {
 fn how_to_sign(wallet: &str) -> Vec<String> {
     match tensorseed_app::signing::parse_wallet(wallet).map(|w| w.kind()) {
         Ok(tensorseed_app::signing::WalletKind::Solana) => vec![
-            format!("sign the exact UTF-8 bytes of this message, raw, with the Ed25519 key of"),
+            "sign the exact UTF-8 bytes of this message, raw, with the Ed25519 key of".into(),
             format!("{wallet}: use your wallet's \"sign message\" call, never a transaction."),
             "Tensorseed never holds wallet keys:".into(),
         ],
