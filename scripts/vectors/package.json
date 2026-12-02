@@ -1,0 +1,20 @@
+{
+  "name": "tensorseed-vector-tools",
+  "private": true,
+  "description": "Independent cross-checks for Tensorseed test vectors (development only; never shipped).",
+  "license": "AGPL-3.0-or-later",
+  "author": "Tuned Chaos",
+  "type": "module",
+  "scripts": {
+    "eas-schema-uid": "node eas-schema-uid.mjs",
+    "check": "node eas-schema-uid.mjs --check"
+  },
+  "devDependencies": {
+    "@ethereum-attestation-service/eas-sdk": "2.10.0",
+    "viem": "2.58.8"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  }
+}

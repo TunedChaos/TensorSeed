@@ -1,0 +1,11 @@
+{
+  "note": "Frozen. The EAS schema for ts.serving-record attestations (docs/plans/verified-serving.md section 4.2; no expiresAt field, expiry is the EAS envelope expirationTime). uid = keccak256(abi.encodePacked(schema, resolver, revocable)), computed by scripts/vectors/eas-schema-uid.mjs with two independent libraries and checked again in Rust by tests/vectors.rs. Changing any character of the schema changes the uid.",
+  "schema": "bytes32 claimSha256,string catalog,string repo,string revision,string servedModelId,string publicBaseUrl,string runtime,string entrypoint,bytes32 responsePubkey,uint64 startedAt",
+  "resolver": "0x0000000000000000000000000000000000000000",
+  "revocable": true,
+  "uid": "0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c",
+  "computed_with": [
+    "@ethereum-attestation-service/eas-sdk 2.10.0 (SchemaRegistry.getSchemaUID)",
+    "viem 2.58.8 (keccak256(encodePacked(['string','address','bool'], ...)))"
+  ]
+}
