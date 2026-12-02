@@ -18,7 +18,6 @@
 //! The seller publishes the list at [`WELL_KNOWN_REVOCATIONS`], next to the
 //! claim. A marketplace may also keep its own list.
 
-use ed25519_dalek::Verifier;
 use serde::{Deserialize, Serialize};
 use tensorseed_core::hash::is_lower_hex;
 
@@ -187,7 +186,7 @@ impl Revocation {
                     .flatten()
                     .and_then(|b| b.try_into().ok())
                     .ok_or_else(|| bad("response_sig is not 128 lowercase hex"))?;
-                vk.verify(msg.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig))
+                vk.verify_strict(msg.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig))
                     .map_err(|_| {
                         bad("response_sig does not verify with the claim's response key")
                     })?;

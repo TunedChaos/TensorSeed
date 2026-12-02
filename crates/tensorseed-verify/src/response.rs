@@ -11,8 +11,13 @@
 //! ([`sse_trailer`], [`split_sse_trailer`]); [`extract_signed`] reads either
 //! form. Signing lives with the seller's key in `tensorseed-app`; this
 //! module only verifies.
+//!
+//! Since 0.4.0 every response signature is checked with Ed25519
+//! `verify_strict`, which rejects small-order public keys and signatures
+//! with a small-order `R` as well as a non-canonical `s`. The usage receipt
+//! (`ts.response-sig/2`) is in [`crate::receipt`]; [`verify_response`]
+//! checks both forms of one response.
 
-use ed25519_dalek::Verifier;
 use serde::{Deserialize, Serialize};
 use tensorseed_core::hash::{is_lower_hex, sha256_bytes};
 
@@ -151,6 +156,22 @@ pub enum SigError {
     /// The claim or the response did not come from the endpoint the claim
     /// names (see [`crate::claim_check::response_url_error`]).
     Url(String),
+    /// A usage receipt (`ts.response-sig/2`) is required but the response
+    /// has none. Added in 0.4.0.
+    ReceiptMissing,
+    /// The receipt header or SSE trailer is malformed. Added in 0.4.0.
+    ReceiptMalformed(&'static str),
+    /// The receipt names a different request body. Added in 0.4.0.
+    RequestMismatch,
+    /// The receipt names a different HTTP method. Added in 0.4.0.
+    MethodMismatch,
+    /// The receipt names a different request path. Added in 0.4.0.
+    PathMismatch,
+    /// The receipt names a different HTTP status. Added in 0.4.0.
+    StatusMismatch,
+    /// The receipt's token counts are not the ones the body shows. Added in
+    /// 0.4.0.
+    UsageMismatch,
 }
 
 impl SigError {
@@ -170,6 +191,13 @@ impl SigError {
             Self::ClaimExpired => "claim_expired",
             Self::ClaimRevoked => "claim_revoked",
             Self::Url(_) => "url_mismatch",
+            Self::ReceiptMissing => "receipt_missing",
+            Self::ReceiptMalformed(_) => "receipt_malformed",
+            Self::RequestMismatch => "request_mismatch",
+            Self::MethodMismatch => "method_mismatch",
+            Self::PathMismatch => "path_mismatch",
+            Self::StatusMismatch => "status_mismatch",
+            Self::UsageMismatch => "usage_mismatch",
         }
     }
 }
@@ -200,6 +228,22 @@ impl std::fmt::Display for SigError {
                 write!(f, "the claim was revoked before this response was signed")
             }
             Self::Url(d) => write!(f, "{d}"),
+            Self::ReceiptMissing => write!(
+                f,
+                "the response has no usage receipt (ts.response-sig/2), and one is required"
+            ),
+            Self::ReceiptMalformed(what) => write!(f, "malformed usage receipt: {what}"),
+            Self::RequestMismatch => write!(
+                f,
+                "the receipt is for a different request body than the one sent"
+            ),
+            Self::MethodMismatch => write!(f, "the receipt names a different HTTP method"),
+            Self::PathMismatch => write!(f, "the receipt names a different request path"),
+            Self::StatusMismatch => write!(f, "the receipt names a different HTTP status"),
+            Self::UsageMismatch => write!(
+                f,
+                "the receipt's token counts are not the ones the body shows"
+            ),
         }
     }
 }
@@ -301,39 +345,14 @@ pub fn parse_rfc3339(s: &str) -> Option<i64> {
 ///
 /// The first check that fails, as a [`SigError`].
 pub fn verify_fields(f: &SignedFields, body: &[u8], e: &Expect<'_>) -> Result<(), SigError> {
-    if !is_lower_hex(&f.claim_sha256, 64) {
-        return Err(SigError::Malformed(H_CLAIM));
-    }
     if !is_lower_hex(&f.body_sha256, 64) {
         return Err(SigError::Malformed(H_BODY));
     }
     if !is_lower_hex(&f.signature, 128) {
         return Err(SigError::Malformed(H_SIGNATURE));
     }
-    if !valid_request_id(&f.request_id) {
-        return Err(SigError::Malformed(H_REQUEST_ID));
-    }
-    if !valid_model_id(&f.served_model_id) {
-        return Err(SigError::Malformed(H_MODEL));
-    }
-    if f.claim_sha256 != e.claim_sha256 {
-        return Err(SigError::ClaimMismatch);
-    }
-    if f.served_model_id != e.served_model_id
-        || e.requested_model.is_some_and(|m| m != f.served_model_id)
-    {
-        return Err(SigError::Model(f.served_model_id.clone()));
-    }
-    if let Some(id) = e.request_id
-        && id != f.request_id
-    {
-        return Err(SigError::RequestId);
-    }
-    let ts = parse_rfc3339(&f.timestamp).ok_or(SigError::Malformed(H_TIMESTAMP))?;
-    let skew = ts - e.now_unix;
-    if skew.unsigned_abs() > e.max_skew_secs {
-        return Err(SigError::Skew(skew));
-    }
+    check_identity(&f.claim_sha256, &f.request_id, &f.served_model_id, e)?;
+    let ts = check_time(&f.timestamp, e, SigError::Malformed(H_TIMESTAMP))?;
     if sha256_bytes(body) != f.body_sha256 {
         return Err(SigError::BodyHash);
     }
@@ -344,22 +363,75 @@ pub fn verify_fields(f: &SignedFields, body: &[u8], e: &Expect<'_>) -> Result<()
         &f.timestamp,
         &f.body_sha256,
     );
-    let vk =
-        ed25519_dalek::VerifyingKey::from_bytes(&e.pubkey).map_err(|_| SigError::BadSignature)?;
-    let sig_bytes: [u8; 64] = hex::decode(&f.signature)
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or(SigError::Malformed(H_SIGNATURE))?;
-    let sig = ed25519_dalek::Signature::from_bytes(&sig_bytes);
-    vk.verify(msg.as_bytes(), &sig)
-        .map_err(|_| SigError::BadSignature)?;
-    // Expiry and revocation are reported only for responses the key really
-    // signed, so a forged response never reads as "expired".
+    verify_strict_hex(&e.pubkey, msg.as_bytes(), &f.signature)?;
+    check_validity(ts, e)
+}
+
+/// Parse a signing time and check it against the skew window.
+pub(crate) fn check_time(timestamp: &str, e: &Expect<'_>, bad: SigError) -> Result<i64, SigError> {
+    let ts = parse_rfc3339(timestamp).ok_or(bad)?;
+    let skew = ts - e.now_unix;
+    if skew.unsigned_abs() > e.max_skew_secs {
+        return Err(SigError::Skew(skew));
+    }
+    Ok(ts)
+}
+
+/// Expiry and revocation. Reported only for responses the key really
+/// signed, so a forged response never reads as "expired".
+pub(crate) fn check_validity(ts: i64, e: &Expect<'_>) -> Result<(), SigError> {
     if e.claim_expires_unix.is_some_and(|x| ts > x) {
         return Err(SigError::ClaimExpired);
     }
     if e.claim_revoked_unix.is_some_and(|r| ts >= r) {
         return Err(SigError::ClaimRevoked);
+    }
+    Ok(())
+}
+
+/// Ed25519 `verify_strict` of `msg` with `pubkey` and a 128 lowercase hex
+/// signature (already format checked by the caller).
+pub(crate) fn verify_strict_hex(
+    pubkey: &[u8; 32],
+    msg: &[u8],
+    sig_hex: &str,
+) -> Result<(), SigError> {
+    let vk = ed25519_dalek::VerifyingKey::from_bytes(pubkey).map_err(|_| SigError::BadSignature)?;
+    let mut sig_bytes = [0u8; 64];
+    hex::decode_to_slice(sig_hex, &mut sig_bytes).map_err(|_| SigError::BadSignature)?;
+    let sig = ed25519_dalek::Signature::from_bytes(&sig_bytes);
+    vk.verify_strict(msg, &sig)
+        .map_err(|_| SigError::BadSignature)
+}
+
+/// Check claim, model, and request id of a response (shared by v1 and v2).
+pub(crate) fn check_identity(
+    claim_sha256: &str,
+    request_id: &str,
+    served_model_id: &str,
+    e: &Expect<'_>,
+) -> Result<(), SigError> {
+    if !is_lower_hex(claim_sha256, 64) {
+        return Err(SigError::Malformed(H_CLAIM));
+    }
+    if !valid_request_id(request_id) {
+        return Err(SigError::Malformed(H_REQUEST_ID));
+    }
+    if !valid_model_id(served_model_id) {
+        return Err(SigError::Malformed(H_MODEL));
+    }
+    if claim_sha256 != e.claim_sha256 {
+        return Err(SigError::ClaimMismatch);
+    }
+    if served_model_id != e.served_model_id
+        || e.requested_model.is_some_and(|m| m != served_model_id)
+    {
+        return Err(SigError::Model(served_model_id.to_string()));
+    }
+    if let Some(id) = e.request_id
+        && id != request_id
+    {
+        return Err(SigError::RequestId);
     }
     Ok(())
 }

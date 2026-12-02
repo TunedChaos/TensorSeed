@@ -30,6 +30,7 @@
 //!   signature.
 //! - [`revocation`]: claim revocations, `ts.claim-revocations/1`.
 //! - [`response`]: `ts.response-sig/1` signed responses.
+//! - [`receipt`]: `ts.response-sig/2` signed usage receipts (0.4.0).
 //! - [`claim_check`]: every claim check, as a `ts.claim-check/1` report.
 //! - [`wallet`]: the closed registry of seller wallet kinds and their
 //!   signature checks.
@@ -46,6 +47,7 @@ pub mod follow_list;
 pub mod manifest;
 pub mod minisign;
 pub mod mirrors;
+pub mod receipt;
 pub mod response;
 pub mod revocation;
 pub mod signed;
