@@ -28,9 +28,10 @@ use tensorseed_core::commercial::{CommercialServing, assess_license_info};
 use tensorseed_core::manifest::{LicenseClass, Manifest, Tombstone};
 
 pub use crate::claim::parse_claim;
-use crate::claim::{Entrypoint, ServedClaim, WELL_KNOWN_CLAIM, normalize_wallet, recover_eip191};
+use crate::claim::{Entrypoint, ServedClaim, WELL_KNOWN_CLAIM};
 use crate::manifest::tombstone_covers;
 use crate::revocation::{REASON_KEY_COMPROMISED, Revocations, WELL_KNOWN_REVOCATIONS};
+use crate::wallet::{WalletKind, parse_wallet, parse_wallet_input};
 
 /// Schema of `check-claim --json`.
 pub const CLAIM_CHECK_SCHEMA: &str = "ts.claim-check/1";
@@ -228,8 +229,12 @@ pub struct ClaimReport {
     /// Seller wallet as written in the claim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seller_wallet: Option<String>,
-    /// True only when the wallet signature over `claim_sha256` recovered
-    /// to `seller_wallet`.
+    /// Kind of `seller_wallet` (`evm` or a registry namespace), when the
+    /// claim names a well formed wallet. Added in 0.4.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet_kind: Option<WalletKind>,
+    /// True only when the wallet signature over `claim_sha256` verified
+    /// for `seller_wallet`.
     #[serde(default)]
     pub wallet_verified: bool,
     /// Response public key.
@@ -300,6 +305,7 @@ impl ClaimReport {
             expires_at: None,
             revoked: false,
             seller_wallet: None,
+            wallet_kind: None,
             wallet_verified: false,
             response_pubkey: None,
             catalog: None,
@@ -321,6 +327,11 @@ impl ClaimReport {
         self.public_base_url.clone_from(&c.public_base_url);
         self.expires_at.clone_from(&c.expires_at);
         self.seller_wallet.clone_from(&c.seller_wallet);
+        self.wallet_kind = c
+            .seller_wallet
+            .as_deref()
+            .and_then(|w| parse_wallet(w).ok())
+            .map(|w| w.kind());
         self.response_pubkey = Some(c.response_key.pubkey.clone());
     }
 
@@ -432,8 +443,8 @@ pub fn check_document(c: &ServedClaim, opts: &ClaimCheckOptions) -> Vec<Check> {
 fn wallet_check(c: &ServedClaim, opts: &ClaimCheckOptions) -> Check {
     const N: &str = "wallet_signature";
     if let Some(want) = &opts.expect_wallet {
-        let want = match normalize_wallet(want) {
-            Ok(w) => w,
+        let want = match parse_wallet_input(want) {
+            Ok(w) => w.as_str().to_string(),
             Err(e) => return check(N, Status::Fail, format!("--expect-wallet: {e:#}")),
         };
         if c.seller_wallet.as_deref() != Some(want.as_str()) {
@@ -468,26 +479,29 @@ fn wallet_check(c: &ServedClaim, opts: &ClaimCheckOptions) -> Check {
     if !c.signed {
         return check(N, Status::Fail, "sig is present but signed is false");
     }
-    if sig.alg != "eip191" {
-        return check(
-            N,
-            Status::Fail,
-            format!("sig.alg {:?} is not supported (eip191)", sig.alg),
-        );
-    }
     let Some(wallet) = &c.seller_wallet else {
         return check(N, Status::Fail, "sig is present but seller_wallet is not");
     };
-    match recover_eip191(c.message().as_bytes(), &sig.value) {
-        Ok(got) if &got == wallet => check(
+    let wallet = match parse_wallet(wallet) {
+        Ok(w) => w,
+        Err(e) => return check(N, Status::Fail, format!("{e:#}")),
+    };
+    match wallet.verify_message(&sig.alg, c.message().as_bytes(), &sig.value) {
+        Ok(()) => check(
             N,
             Status::Pass,
-            format!("EIP-191 signature over claim_sha256 recovers to {got}"),
-        ),
-        Ok(got) => check(
-            N,
-            Status::Fail,
-            format!("the wallet signature recovers to {got}, not seller_wallet {wallet}"),
+            match wallet.kind() {
+                WalletKind::Evm => format!(
+                    "EIP-191 signature over claim_sha256 recovers to {}",
+                    wallet.as_str()
+                ),
+                k => format!(
+                    "{} signature over claim_sha256 verifies for {} wallet {}",
+                    k.alg(),
+                    k.as_str(),
+                    wallet.as_str()
+                ),
+            },
         ),
         Err(e) => check(N, Status::Fail, format!("bad wallet signature: {e:#}")),
     }

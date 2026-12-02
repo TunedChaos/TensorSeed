@@ -11,6 +11,7 @@ signatures by such keys say `throwaway`.
 |---|---|---|
 | `claims-0.3.2.json` | Frozen | Claims written by Tensorseed 0.3.2 and their `claim_sha256`. Newer code must read each one with the same hash. Never regenerated |
 | `eas-schema.json` | Frozen | The EAS schema string for serving attestations, the zero resolver, `revocable = true`, and the schema UID computed from them |
+| `wallet-claims-throwaway.json` | Generated | A claim and a revocation bound to an ed25519 tagged wallet (`solana:` and the base58 public key), signed raw over the claim message; the same claim with a bare EVM wallet; and negative cases (wrong key or message, a signature for another claim, mixed algorithms and wallet kinds, 31 and 33 byte or non-canonical base58, an unknown namespace, `eip155:`, uppercase or padded wallets, a small-order key, a non-canonical `s`, uppercase signature hex), each with the error text it must fail with |
 
 **Frozen** files were written once and are only read by the tests.
 **Generated** files are rebuilt deterministically by a test in

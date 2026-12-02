@@ -26,11 +26,13 @@
 //! - [`follow_list`]: signed lists of catalogs to follow,
 //!   `ts.follow-list/1`.
 //! - [`manifest`]: signed manifest entries, file pages, and takedowns.
-//! - [`claim`]: the `ts.served-weights/1` claim and EIP-191 wallet
-//!   signatures.
+//! - [`claim`]: the `ts.served-weights/1` claim and its wallet
+//!   signature.
 //! - [`revocation`]: claim revocations, `ts.claim-revocations/1`.
 //! - [`response`]: `ts.response-sig/1` signed responses.
 //! - [`claim_check`]: every claim check, as a `ts.claim-check/1` report.
+//! - [`wallet`]: the closed registry of seller wallet kinds and their
+//!   signature checks.
 
 #![warn(missing_docs)]
 #![warn(rustdoc::broken_intra_doc_links)]
@@ -47,5 +49,6 @@ pub mod mirrors;
 pub mod response;
 pub mod revocation;
 pub mod signed;
+pub mod wallet;
 
 pub use error::{Error, Result};

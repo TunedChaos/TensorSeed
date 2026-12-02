@@ -6,8 +6,12 @@
 //!
 //! `claim_sha256` is the SHA-256 of the canonical JSON (SPEC 6.4) of the
 //! claim without `claim_sha256`, `sig`, and `signed`. The seller wallet may
-//! sign [`claim_message`] with EIP-191 outside Tensorseed; [`recover_eip191`]
-//! verifies it. Tensorseed holds no wallet key.
+//! sign [`claim_message`] outside Tensorseed, with the one algorithm its
+//! kind allows (EIP-191 for a bare `0x` wallet, raw Ed25519 for a tagged
+//! ed25519 wallet; see [`crate::wallet`]), and Tensorseed checks it.
+//! Tensorseed holds no wallet key. `seller_wallet`, including any
+//! namespace, is inside `claim_sha256`, so a signature made for one wallet
+//! identity cannot be replayed as another.
 //!
 //! A claim may carry `expires_at` (added in 0.3.1). It is omitted when not
 //! set, so claims written without it hash exactly as before and every older
@@ -36,13 +40,14 @@ use tensorseed_core::keys::RepoType;
 use tensorseed_core::manifest::LicenseClass;
 
 use crate::response::{parse_rfc3339, valid_model_id};
+use crate::wallet::{parse_wallet, parse_wallet_input};
 use crate::{Error, Result};
 
 /// Schema of the signed claim.
 pub const CLAIM_SCHEMA: &str = "ts.served-weights/1";
 /// Schema of the unsigned version 0 record (not a claim).
 pub const SERVED_WEIGHTS_V0_SCHEMA: &str = "ts.served-weights/0";
-/// Prefix of the EIP-191 claim message.
+/// Prefix of the claim message every wallet kind signs.
 pub const CLAIM_MESSAGE_PREFIX: &str = "tensorseed served-weights/1:\n";
 /// Path where the signing proxy publishes the claim.
 pub const WELL_KNOWN_CLAIM: &str = "/.well-known/tensorseed/served-weights.json";
@@ -148,9 +153,9 @@ pub enum LogprobsMode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClaimSig {
-    /// `eip191`.
+    /// The algorithm of the wallet's kind: `eip191` or `ed25519`.
     pub alg: String,
-    /// `0x` and 65 bytes as hex.
+    /// `eip191`: `0x` and 65 bytes as hex. `ed25519`: 128 lowercase hex.
     pub value: String,
 }
 
@@ -188,7 +193,9 @@ pub struct ServedClaim {
     pub public_base_url: Option<String>,
     /// Every verified file.
     pub files: Vec<VerifiedFile>,
-    /// Seller wallet, `0x` and 40 lowercase hex, as plain data.
+    /// Seller wallet in its canonical form (see [`crate::wallet`]): `0x`
+    /// and 40 lowercase hex, or `namespace:address`. Plain data until the
+    /// wallet signs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seller_wallet: Option<String>,
     /// Response signing key.
@@ -211,28 +218,23 @@ pub struct ServedClaim {
     pub sig: Option<ClaimSig>,
 }
 
-/// Normalize a wallet address to `0x` plus 40 lowercase hex.
+/// Normalize a wallet typed by a person to its canonical form: an EVM
+/// address to `0x` plus 40 lowercase hex, a tagged wallet checked as is
+/// (see [`crate::wallet::parse_wallet_input`]).
 ///
 /// # Errors
 ///
-/// Fails unless the input is `0x` and 40 hex digits (any case).
+/// Fails unless the input is `0x` and 40 hex digits (any case) or a
+/// canonical `namespace:address` from the wallet registry.
 pub fn normalize_wallet(s: &str) -> Result<String> {
-    let t = s.trim();
-    let h = t
-        .strip_prefix("0x")
-        .or_else(|| t.strip_prefix("0X"))
-        .ok_or_else(|| bad("a wallet address starts with 0x"))?;
-    if h.len() != 40 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(bad("a wallet address is 0x and 40 hex digits"));
-    }
-    Ok(format!("0x{}", h.to_ascii_lowercase()))
+    Ok(parse_wallet_input(s)?.as_str().to_string())
 }
 
 /// Wallet signature status of a claim.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "status", content = "address")]
 pub enum WalletStatus {
-    /// `sig` recovers to `seller_wallet`.
+    /// `sig` verifies for `seller_wallet` (the canonical wallet string).
     Verified(String),
     /// No wallet signature yet.
     NotSigned,
@@ -273,7 +275,7 @@ impl ServedClaim {
         Ok(())
     }
 
-    /// The exact EIP-191 message the seller wallet signs.
+    /// The exact message the seller wallet signs (every wallet kind).
     #[must_use]
     pub fn message(&self) -> String {
         claim_message(&self.claim_sha256)
@@ -333,7 +335,7 @@ impl ServedClaim {
     ///
     /// Fails on a wrong schema, a hash mismatch, a bad response key, a bad
     /// model id or wallet, a malformed `expires_at`, or a wallet signature
-    /// that does not recover to `seller_wallet`.
+    /// that does not verify for `seller_wallet`.
     pub fn verify(&self) -> Result<ClaimCheck> {
         if self.schema != CLAIM_SCHEMA {
             return Err(bad(format!(
@@ -360,10 +362,8 @@ impl ServedClaim {
                 "served_model_id must be printable ASCII without spaces",
             ));
         }
-        if let Some(w) = &self.seller_wallet
-            && normalize_wallet(w)? != *w
-        {
-            return Err(bad("seller_wallet must be 0x and 40 lowercase hex"));
+        if let Some(w) = &self.seller_wallet {
+            parse_wallet(w)?;
         }
         if let Some(x) = self.expires_unix()? {
             if let Some(created) = parse_rfc3339(&self.created_at)
@@ -395,56 +395,36 @@ impl ServedClaim {
                 if !self.signed {
                     return Err(bad("sig is present but signed is false"));
                 }
-                if s.alg != "eip191" {
-                    return Err(bad(format!(
-                        "sig.alg {:?} is not supported (eip191)",
-                        s.alg
-                    )));
-                }
                 let wallet = self
                     .seller_wallet
                     .as_deref()
                     .ok_or_else(|| bad("sig is present but seller_wallet is not"))?;
-                let got = recover_eip191(self.message().as_bytes(), &s.value)?;
-                if got != wallet {
-                    return Err(bad(format!(
-                        "the wallet signature recovers to {got}, not seller_wallet {wallet}"
-                    )));
-                }
-                WalletStatus::Verified(got)
+                let wallet = parse_wallet(wallet)?;
+                wallet.verify_message(&s.alg, self.message().as_bytes(), &s.value)?;
+                WalletStatus::Verified(wallet.as_str().to_string())
             }
         };
         Ok(ClaimCheck { wallet, warnings })
     }
 
-    /// Attach an externally made wallet signature after checking it.
+    /// Attach an externally made wallet signature after checking it. The
+    /// input forms accepted depend on the wallet kind (see
+    /// [`crate::wallet::Wallet::signature_from_input`]); the stored form is
+    /// canonical.
     ///
     /// # Errors
     ///
-    /// Fails when the claim has no wallet or the signature does not recover
-    /// to it.
-    pub fn attach_signature(&mut self, sig_hex: &str) -> Result<String> {
+    /// Fails when the claim has no wallet or the signature does not verify
+    /// for it.
+    pub fn attach_signature(&mut self, sig: &str) -> Result<String> {
         let wallet = self
             .seller_wallet
-            .clone()
+            .as_deref()
             .ok_or_else(|| bad("this claim has no seller_wallet; write it again with --wallet"))?;
-        let v = sig_hex.trim().to_ascii_lowercase();
-        let got = recover_eip191(self.message().as_bytes(), &v)?;
-        if got != wallet {
-            return Err(bad(format!(
-                "the signature recovers to {got}, not seller_wallet {wallet}"
-            )));
-        }
-        self.sig = Some(ClaimSig {
-            alg: "eip191".into(),
-            value: if v.starts_with("0x") {
-                v
-            } else {
-                format!("0x{v}")
-            },
-        });
+        let wallet = parse_wallet(wallet)?;
+        self.sig = Some(wallet.signature_from_input(self.message().as_bytes(), sig)?);
         self.signed = true;
-        Ok(got)
+        Ok(wallet.as_str().to_string())
     }
 
     /// When `old` makes the same statement as `self` (ignoring the two
@@ -576,7 +556,9 @@ fn first_difference(got: &serde_json::Value, want: &serde_json::Value, at: &str)
     }
 }
 
-/// The EIP-191 message for a claim hash.
+/// The message a seller wallet signs for a claim hash (every wallet kind;
+/// EIP-191 wallets sign it with the `personal_sign` prefix, Ed25519
+/// wallets sign these bytes raw).
 #[must_use]
 pub fn claim_message(claim_sha256: &str) -> String {
     format!("{CLAIM_MESSAGE_PREFIX}{claim_sha256}")

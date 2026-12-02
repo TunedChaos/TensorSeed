@@ -6,8 +6,9 @@
 //!
 //! A revocation names one `claim_sha256`, a time, and a reason, and is
 //! signed by the claim's own response key (Ed25519 over
-//! [`revocation_message`]), by the claim's `seller_wallet` (EIP-191 over the
-//! same message), or both. Either key can revoke; neither can take a
+//! [`revocation_message`]), by the claim's `seller_wallet` (over the same
+//! message, with the algorithm of the wallet's kind: EIP-191 or raw
+//! Ed25519, see [`crate::wallet`]), or both. Either key can revoke; neither can take a
 //! revocation back, so a leaked response key can at worst revoke the
 //! seller's own claim. A revocation is checked against the claim it names,
 //! so a list can be copied, merged, and mirrored by anyone without trusting
@@ -21,8 +22,9 @@ use ed25519_dalek::Verifier;
 use serde::{Deserialize, Serialize};
 use tensorseed_core::hash::is_lower_hex;
 
-use crate::claim::{ClaimSig, ServedClaim, recover_eip191};
+use crate::claim::{ClaimSig, ServedClaim};
 use crate::response::parse_rfc3339;
+use crate::wallet::parse_wallet;
 use crate::{Error, Result};
 
 /// Schema of a revocation list.
@@ -74,8 +76,8 @@ pub struct Revocation {
     /// [`revocation_message`], 128 lowercase hex.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response_sig: Option<String>,
-    /// EIP-191 signature by the claim's `seller_wallet` over the same
-    /// message.
+    /// Signature by the claim's `seller_wallet` over the same message, in
+    /// the algorithm of the wallet's kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallet_sig: Option<ClaimSig>,
 }
@@ -140,28 +142,18 @@ impl Revocation {
         })
     }
 
-    /// Attach an externally made EIP-191 wallet signature after checking it
-    /// recovers to `wallet`.
+    /// Attach an externally made wallet signature after checking it
+    /// verifies for `wallet` (the claim's canonical `seller_wallet`). The
+    /// input forms accepted depend on the wallet kind (see
+    /// [`crate::wallet::Wallet::signature_from_input`]).
     ///
     /// # Errors
     ///
-    /// Fails when the signature is malformed or recovers to another address.
-    pub fn attach_wallet_sig(&mut self, wallet: &str, sig_hex: &str) -> Result<()> {
-        let v = sig_hex.trim().to_ascii_lowercase();
-        let got = recover_eip191(self.message().as_bytes(), &v)?;
-        if got != wallet {
-            return Err(bad(format!(
-                "the signature recovers to {got}, not seller_wallet {wallet}"
-            )));
-        }
-        self.wallet_sig = Some(ClaimSig {
-            alg: "eip191".into(),
-            value: if v.starts_with("0x") {
-                v
-            } else {
-                format!("0x{v}")
-            },
-        });
+    /// Fails when the wallet or the signature is malformed, or the
+    /// signature does not verify for the wallet.
+    pub fn attach_wallet_sig(&mut self, wallet: &str, sig: &str) -> Result<()> {
+        let wallet = parse_wallet(wallet)?;
+        self.wallet_sig = Some(wallet.signature_from_input(self.message().as_bytes(), sig)?);
         Ok(())
     }
 
@@ -205,19 +197,13 @@ impl Revocation {
         let by_wallet = match &self.wallet_sig {
             None => false,
             Some(s) => {
-                if s.alg != "eip191" {
-                    return Err(bad(format!("wallet_sig.alg {:?} is not eip191", s.alg)));
-                }
                 let wallet = c
                     .seller_wallet
                     .as_deref()
                     .ok_or_else(|| bad("wallet_sig is present but the claim names no wallet"))?;
-                let got = recover_eip191(msg.as_bytes(), &s.value)?;
-                if got != wallet {
-                    return Err(bad(format!(
-                        "wallet_sig recovers to {got}, not seller_wallet {wallet}"
-                    )));
-                }
+                parse_wallet(wallet)?
+                    .verify_message(&s.alg, msg.as_bytes(), &s.value)
+                    .map_err(|e| bad(format!("wallet_sig: {e}")))?;
                 true
             }
         };
