@@ -19,7 +19,7 @@ base64.workspace = true
 blake2.workspace = true
 # Base58 wallet addresses and signatures; `alloc` only, no runtime
 # dependencies (docs/plans/multi-chain-claims-m0.md, section 3.1).
-bs58 = { version = "0.5.1", default-features = false, features = ["alloc"] }
+bs58.workspace = true
 # RFC 3339 parsing only (no clock, so it builds for wasm32).
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 # No `std` (see k256 below).

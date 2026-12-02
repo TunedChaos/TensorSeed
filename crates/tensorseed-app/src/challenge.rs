@@ -1913,6 +1913,10 @@ pub struct SignatureSummary {
     /// The seller wallet, when the claim's wallet signature verified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seller_wallet: Option<String>,
+    /// Kind of `seller_wallet` (`evm` or a registry namespace), when the
+    /// wallet signature verified. Added in 0.4.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wallet_kind: Option<tensorseed_verify::wallet::WalletKind>,
     /// Responses verified.
     pub verified: u32,
     /// Responses with an invalid signature.

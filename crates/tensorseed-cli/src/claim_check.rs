@@ -231,7 +231,13 @@ fn print_text(r: &ClaimReport) {
         } else {
             "not verified"
         };
-        println!("  wallet   {w} ({v})");
+        // The kind is shown for tagged wallets; bare 0x output is as in 0.3.
+        match r.wallet_kind {
+            Some(k) if k != tensorseed_app::signing::WalletKind::Evm => {
+                println!("  wallet   {w} ({}, {v})", k.as_str());
+            }
+            _ => println!("  wallet   {w} ({v})"),
+        }
     }
     if let Some(x) = &r.expires_at {
         println!("  expires  {x}");

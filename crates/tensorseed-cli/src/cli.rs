@@ -286,14 +286,15 @@ pub enum Command {
     ///
     /// The copy is verified against the signed manifest first. With
     /// `--wallet` the claim names your wallet and the command prints the
-    /// exact message to sign with EIP-191 (personal_sign) in your own
-    /// wallet; Tensorseed never holds wallet keys. Run again with `--sig`
-    /// to check and attach the signature.
+    /// exact message to sign in your own wallet: EIP-191 (personal_sign)
+    /// for a bare 0x wallet, a raw Ed25519 message signature for a
+    /// `solana:` wallet. Tensorseed never holds wallet keys. Run again
+    /// with `--sig` to check and attach the signature.
     ClaimServing(ClaimServingArgs),
     /// Revoke a `ts.served-weights/1` claim.
     ///
-    /// Signs a revocation with your response key (or attaches an EIP-191
-    /// signature made in your own wallet) and adds it to `revocations.json`
+    /// Signs a revocation with your response key (or attaches a signature
+    /// made in your own wallet) and adds it to `revocations.json`
     /// next to the claim. The signing proxy serves that file at
     /// `/.well-known/tensorseed/revocations.json`. A revocation cannot be
     /// taken back; write a new claim to serve again.
@@ -953,9 +954,10 @@ pub struct ServeInferenceArgs {
     /// Response key file (default: response-key.json next to the config).
     #[arg(long, value_name = "PATH", requires = "sign")]
     pub response_key: Option<PathBuf>,
-    /// Seller wallet named in the claim (plain data; sign the printed
-    /// message in your wallet and attach it with `claim-serving --sig`).
-    #[arg(long, value_name = "0x...", requires = "sign")]
+    /// Seller wallet named in the claim: a bare 0x address or
+    /// `solana:<base58 public key>` (plain data; sign the printed message
+    /// in your wallet and attach it with `claim-serving --sig`).
+    #[arg(long, value_name = "WALLET", requires = "sign")]
     pub wallet: Option<String>,
     /// Logprob tier recorded in the claim.
     #[arg(long, value_enum, default_value_t = LogprobsArg::Required, requires = "sign")]
@@ -1024,8 +1026,9 @@ pub struct ClaimServingArgs {
     /// Public base URL buyers reach (https).
     #[arg(long, value_name = "URL")]
     pub public_url: Option<String>,
-    /// Seller wallet named in the claim (plain data).
-    #[arg(long, value_name = "0x...")]
+    /// Seller wallet named in the claim: a bare 0x address or
+    /// `solana:<base58 public key>` (plain data until it signs).
+    #[arg(long, value_name = "WALLET")]
     pub wallet: Option<String>,
     /// Response key file (default: response-key.json next to the config).
     #[arg(long, value_name = "PATH")]
@@ -1053,9 +1056,11 @@ pub struct ClaimServingArgs {
     /// the directory).
     #[arg(long, short = 'o', value_name = "PATH")]
     pub out: Option<PathBuf>,
-    /// Attach this EIP-191 wallet signature (0x and 130 hex) to the
-    /// existing claim after checking it recovers to the claim's wallet.
-    #[arg(long, value_name = "0x...")]
+    /// Attach this wallet signature to the existing claim after checking
+    /// it verifies for the claim's wallet. A 0x wallet: the EIP-191
+    /// signature (0x and 130 hex). A `solana:` wallet: the Ed25519
+    /// signature as 128 hex, padded base64, or base58.
+    #[arg(long, value_name = "SIGNATURE")]
     pub sig: Option<String>,
     /// Make the claim expire this long after it is written, for example
     /// `30d`, `12h`, or `2w` (1 hour to 400 days). Buyers reject an
@@ -1089,9 +1094,9 @@ pub struct RevokeClaimArgs {
     /// `--wallet-sig`).
     #[arg(long, requires = "wallet_sig")]
     pub no_response_key: bool,
-    /// Attach this EIP-191 signature by the claim's seller wallet over the
-    /// message printed by `--print-message`.
-    #[arg(long, value_name = "0x...")]
+    /// Attach this signature by the claim's seller wallet over the message
+    /// printed by `--print-message` (same forms as `claim-serving --sig`).
+    #[arg(long, value_name = "SIGNATURE")]
     pub wallet_sig: Option<String>,
     /// Print the exact message to sign in your wallet and exit.
     #[arg(long)]
@@ -1311,8 +1316,9 @@ pub struct CheckClaimArgs {
     /// Fail a claim without a wallet signature.
     #[arg(long)]
     pub require_wallet_sig: bool,
-    /// Fail unless the claim names this seller wallet.
-    #[arg(long, value_name = "0x...")]
+    /// Fail unless the claim names this seller wallet (a 0x address in
+    /// any case, or a canonical `solana:` wallet).
+    #[arg(long, value_name = "WALLET")]
     pub expect_wallet: Option<String>,
     /// For a claim file: the public base URL it must name.
     #[arg(long, value_name = "URL")]

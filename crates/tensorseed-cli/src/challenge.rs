@@ -612,6 +612,14 @@ async fn check_inner(args: &CheckEndpointArgs, max_skew: u64) -> anyhow::Result<
             tensorseed_app::signing::WalletStatus::Verified(a) => Some(a.clone()),
             tensorseed_app::signing::WalletStatus::NotSigned => None,
         }),
+        wallet_kind: claim.as_ref().and_then(|(_, k, _)| match &k.wallet {
+            tensorseed_app::signing::WalletStatus::Verified(a) => {
+                tensorseed_app::signing::parse_wallet(a)
+                    .ok()
+                    .map(|w| w.kind())
+            }
+            tensorseed_app::signing::WalletStatus::NotSigned => None,
+        }),
         verified,
         invalid,
         absent,

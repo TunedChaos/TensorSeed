@@ -3482,3 +3482,209 @@ async fn check_claim_against_the_catalog() {
     assert_eq!(code(&o), 1);
     assert_eq!(status(&json(&o), "claim"), "fail");
 }
+
+/// A seller wallet from the ed25519 family (`solana:` and the base58
+/// public key), signed raw outside Tensorseed: claim, attach, check, and
+/// revoke with the wallet alone. The seed is a throwaway test value.
+#[tokio::test(flavor = "multi_thread")]
+async fn tagged_ed25519_wallet_claim_check_and_revoke() {
+    use ed25519_dalek::Signer as _;
+    let tmp = tempfile::tempdir().unwrap();
+    let server = MockServer::start().await;
+    let (cfg, dir, _) = pulled_gguf(tmp.path(), &server, "apache-2.0").await;
+    let dir_s = dir.to_str().unwrap();
+    let o = run(&cfg, &["response-key", "create"], &[]).await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+
+    let sk = ed25519_dalek::SigningKey::from_bytes(&[0x5a; 32]);
+    let wallet = format!(
+        "solana:{}",
+        bs58::encode(sk.verifying_key().to_bytes()).into_string()
+    );
+    // Unknown namespaces and eip155: are refused at the input boundary.
+    for bad in [
+        format!(
+            "other:{}",
+            bs58::encode(sk.verifying_key().to_bytes()).into_string()
+        ),
+        format!("eip155:{DEV_WALLET}"),
+    ] {
+        let o = run(
+            &cfg,
+            &[
+                "claim-serving",
+                dir_s,
+                "--no-wait",
+                "--engine-version",
+                "llama.cpp b1-test",
+                "--base-url",
+                "http://127.0.0.1:8090/v1",
+                "--wallet",
+                &bad,
+            ],
+            &[("PATH", "")],
+        )
+        .await;
+        assert_ne!(code(&o), 0, "{bad}: {}", stdout(&o));
+    }
+    let o = run(
+        &cfg,
+        &[
+            "claim-serving",
+            dir_s,
+            "--no-wait",
+            "--engine-version",
+            "llama.cpp b1-test",
+            "--base-url",
+            "http://127.0.0.1:8090/v1",
+            "--public-url",
+            "https://llm.example.com/v1",
+            "--wallet",
+            &wallet,
+        ],
+        &[("PATH", "")],
+    )
+    .await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let claimp = dir.join(".tensorseed/served-weights.json");
+    let c: serde_json::Value = serde_json::from_slice(&std::fs::read(&claimp).unwrap()).unwrap();
+    assert_eq!(c["seller_wallet"], wallet.as_str());
+    let hash = c["claim_sha256"].as_str().unwrap().to_string();
+    let message = format!("tensorseed served-weights/1:\n{hash}");
+    let out = stdout(&o);
+    assert!(out.contains(&message), "{out}");
+    assert!(out.contains("raw, with the Ed25519 key"), "{out}");
+    assert!(out.contains(&hex::encode(message.as_bytes())), "{out}");
+    assert!(!out.contains("EIP-191"), "{out}");
+
+    // An EIP-191 signature and a signature by another key are refused.
+    for bad in [
+        dev_wallet_sign(&message),
+        hex::encode(
+            ed25519_dalek::SigningKey::from_bytes(&[0x5b; 32])
+                .sign(message.as_bytes())
+                .to_bytes(),
+        ),
+    ] {
+        let o = run(
+            &cfg,
+            &["claim-serving", claimp.to_str().unwrap(), "--sig", &bad],
+            &[],
+        )
+        .await;
+        assert_eq!(code(&o), 1, "{}", stdout(&o));
+    }
+    // The right signature, pasted as base58, attaches as lowercase hex.
+    let sig = sk.sign(message.as_bytes()).to_bytes();
+    let o = run(
+        &cfg,
+        &[
+            "claim-serving",
+            claimp.to_str().unwrap(),
+            "--sig",
+            &bs58::encode(sig).into_string(),
+        ],
+        &[],
+    )
+    .await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let c: serde_json::Value = serde_json::from_slice(&std::fs::read(&claimp).unwrap()).unwrap();
+    assert_eq!(c["signed"], true);
+    assert_eq!(c["claim_sha256"], hash.as_str());
+    assert_eq!(c["sig"]["alg"], "ed25519");
+    assert_eq!(c["sig"]["value"], hex::encode(sig));
+
+    // check-claim reports the wallet kind.
+    let o = run(
+        &cfg,
+        &[
+            "check-claim",
+            claimp.to_str().unwrap(),
+            "--no-wait",
+            "--json",
+            "--no-revocations",
+            "--expect-wallet",
+            &wallet,
+            "--require-wallet-sig",
+        ],
+        &[],
+    )
+    .await;
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}\n{}", stdout(&o), stderr(&o)));
+    assert_eq!(v["seller_wallet"], wallet.as_str());
+    assert_eq!(v["wallet_kind"], "solana");
+    assert_eq!(v["wallet_verified"], true);
+    let ws = v["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "wallet_signature")
+        .unwrap();
+    assert_eq!(ws["status"], "pass", "{v}");
+    let o = run(
+        &cfg,
+        &[
+            "check-claim",
+            claimp.to_str().unwrap(),
+            "--no-wait",
+            "--no-revocations",
+        ],
+        &[],
+    )
+    .await;
+    assert!(
+        stdout(&o).contains(&format!("{wallet} (solana, verified)")),
+        "{}",
+        stdout(&o)
+    );
+
+    // revoke-claim with the wallet only.
+    let at = "2026-12-20T00:00:00Z";
+    let o = run(
+        &cfg,
+        &[
+            "revoke-claim",
+            claimp.to_str().unwrap(),
+            "--at",
+            at,
+            "--print-message",
+        ],
+        &[],
+    )
+    .await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    let rmsg =
+        format!("ts.claim-revocation/1\nclaim_sha256={hash}\nrevoked_at={at}\nreason=superseded\n");
+    assert!(stdout(&o).contains(&rmsg), "{}", stdout(&o));
+    assert!(stdout(&o).contains(&hex::encode(rmsg.as_bytes())));
+    let rsig = sk.sign(rmsg.as_bytes()).to_bytes();
+    use base64::Engine as _;
+    let o = run(
+        &cfg,
+        &[
+            "revoke-claim",
+            claimp.to_str().unwrap(),
+            "--at",
+            at,
+            "--no-response-key",
+            "--wallet-sig",
+            &base64::engine::general_purpose::STANDARD.encode(rsig),
+        ],
+        &[],
+    )
+    .await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(
+        stdout(&o).contains("signed by the seller wallet"),
+        "{}",
+        stdout(&o)
+    );
+    let list: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join(".tensorseed/revocations.json")).unwrap())
+            .unwrap();
+    let e = &list["revocations"][0];
+    assert_eq!(e["wallet_sig"]["alg"], "ed25519");
+    assert_eq!(e["wallet_sig"]["value"], hex::encode(rsig));
+    assert!(e.get("response_sig").is_none());
+}

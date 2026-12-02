@@ -124,18 +124,70 @@ fn print_claim_summary(path: &Path, c: &ServedClaim, check: &ClaimCheck) {
     }
 }
 
-/// Print the EIP-191 message and how to attach the signature.
+/// How to sign with a wallet of this kind, as lines to print before the
+/// message.
+fn how_to_sign(wallet: &str) -> Vec<String> {
+    match tensorseed_app::signing::parse_wallet(wallet).map(|w| w.kind()) {
+        Ok(tensorseed_app::signing::WalletKind::Solana) => vec![
+            format!("sign the exact UTF-8 bytes of this message, raw, with the Ed25519 key of"),
+            format!("{wallet}: use your wallet's \"sign message\" call, never a transaction."),
+            "Tensorseed never holds wallet keys:".into(),
+        ],
+        _ => vec![
+            "sign this exact message with EIP-191 (personal_sign) in your own wallet".into(),
+            format!("{wallet}; Tensorseed never holds wallet keys:"),
+        ],
+    }
+}
+
+/// What to pass after `--sig` or `--wallet-sig` for a wallet of this kind.
+fn sig_placeholder(wallet: &str) -> &'static str {
+    match tensorseed_app::signing::parse_wallet(wallet).map(|w| w.kind()) {
+        Ok(tensorseed_app::signing::WalletKind::Solana) => {
+            "<signature: 128 hex, base64, or base58>"
+        }
+        _ => "0x...",
+    }
+}
+
+/// For a raw-signing wallet, the message bytes in hex, so a signing tool
+/// that takes bytes signs exactly these.
+fn print_message_bytes(wallet: &str, message: &str) {
+    if let Ok(tensorseed_app::signing::WalletKind::Solana) =
+        tensorseed_app::signing::parse_wallet(wallet).map(|w| w.kind())
+    {
+        println!(
+            "message bytes ({} bytes, hex): {}",
+            message.len(),
+            hex::encode(message.as_bytes())
+        );
+        println!();
+    }
+}
+
+/// Print the message the wallet signs and how to attach the signature.
 pub fn print_wallet_instructions(c: &ServedClaim, target: &str) {
-    if c.seller_wallet.is_none() || c.sig.is_some() {
+    let Some(wallet) = c.seller_wallet.as_deref() else {
+        return;
+    };
+    if c.sig.is_some() {
         return;
     }
     println!();
-    println!("To bind the claim to your wallet, sign this exact message with EIP-191");
-    println!("(personal_sign) in your own wallet; Tensorseed never holds wallet keys:");
+    let how = how_to_sign(wallet);
+    println!("To bind the claim to your wallet, {}", how[0]);
+    for l in &how[1..] {
+        println!("{l}");
+    }
     println!();
     println!("{}", c.message());
     println!();
-    println!("then attach it: tensorseed claim-serving {target} --sig 0x...");
+    println!("(two lines, one line break between them, none at the end)");
+    print_message_bytes(wallet, &c.message());
+    println!(
+        "then attach it: tensorseed claim-serving {target} --sig {}",
+        sig_placeholder(wallet)
+    );
 }
 
 /// Load the existing v1 claim at `path`, if one is there, verifies, has
@@ -191,21 +243,27 @@ pub fn revoke_claim(config_path: &Path, args: &RevokeClaimArgs) -> anyhow::Resul
         if claim.seller_wallet.is_none() {
             bail!("this claim names no seller_wallet, so only its response key can revoke it");
         }
-        println!("Sign this exact message with EIP-191 (personal_sign) in the wallet");
-        println!(
-            "{} that the claim names; Tensorseed never holds wallet keys:",
-            claim.seller_wallet.as_deref().unwrap_or_default()
-        );
+        let wallet = claim.seller_wallet.as_deref().unwrap_or_default();
+        let how = how_to_sign(wallet);
+        let mut first = how[0].clone();
+        if let Some(c) = first.get_mut(0..1) {
+            c.make_ascii_uppercase();
+        }
+        println!("{first}");
+        for l in &how[1..] {
+            println!("{l}");
+        }
         println!();
-        print!(
-            "{}",
-            revocation_message(&claim.claim_sha256, &at, &args.reason)
-        );
+        let message = revocation_message(&claim.claim_sha256, &at, &args.reason);
+        print!("{message}");
         println!();
+        println!("(four lines, each ending in a line break)");
+        print_message_bytes(wallet, &message);
         println!(
-            "then attach it: tensorseed revoke-claim {} --at {at} --reason {} --wallet-sig 0x...",
+            "then attach it: tensorseed revoke-claim {} --at {at} --reason {} --wallet-sig {}",
             args.claim.display(),
-            args.reason
+            args.reason,
+            sig_placeholder(wallet)
         );
         return Ok(ExitCode::SUCCESS);
     }

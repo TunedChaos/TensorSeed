@@ -41,6 +41,9 @@ pub use tensorseed_verify::revocation::{
     REASON_KEY_COMPROMISED, REASONS, REVOCATIONS_SCHEMA, Revocation, Revocations, RevokedBy,
     WELL_KNOWN_REVOCATIONS, revocation_message, valid_reason,
 };
+pub use tensorseed_verify::wallet::{
+    ALG_ED25519, ALG_EIP191, Wallet, WalletKind, parse_wallet, parse_wallet_input,
+};
 
 use crate::inference::{SERVED_WEIGHTS_SCHEMA, ServedWeights};
 
@@ -295,7 +298,8 @@ pub struct ClaimExtras {
     pub engine_version: String,
     /// Response public key (64 lowercase hex).
     pub response_pubkey: String,
-    /// Seller wallet as plain data (normalized here).
+    /// Seller wallet as plain data (normalized here: a bare `0x` address
+    /// in any case, or a canonical `namespace:address`).
     pub seller_wallet: Option<String>,
     /// Logprob tier.
     pub logprobs: LogprobsMode,
