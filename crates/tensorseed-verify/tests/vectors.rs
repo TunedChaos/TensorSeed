@@ -520,3 +520,670 @@ fn rfc8032_test_2_verifies_strictly() {
             .is_err()
     );
 }
+
+// ---------------------------------------------------------------------------
+// Usage receipts (`ts.response-sig/2`) and strict v1 checks
+// ---------------------------------------------------------------------------
+
+const VECTORS_RECEIPTS: &str = "receipts-throwaway.json";
+const RX_TS: &str = "2026-12-01T00:00:00Z";
+const RX_RID: &str = "vec-1";
+const RX_PATH: &str = "/v1/chat/completions";
+const RX_REQUEST: &str =
+    r#"{"model":"org/tiny","messages":[{"role":"user","content":"Hi"}],"max_tokens":4}"#;
+
+fn response_signer() -> ed25519_dalek::SigningKey {
+    ed25519_dalek::SigningKey::from_bytes(&throwaway_seed("response key"))
+}
+
+fn pairs(h: &[(&str, String)]) -> Vec<(String, String)> {
+    h.iter()
+        .map(|(k, v)| ((*k).to_string(), v.clone()))
+        .collect()
+}
+
+/// One signed response as the proxy writes it in `--receipts both` mode
+/// (or `v2` when `v1` is false), from a fixed timestamp.
+fn rx_response(
+    c: &ServedClaim,
+    key: &ed25519_dalek::SigningKey,
+    engine_body: &str,
+    status: u16,
+    stream: bool,
+    v1: bool,
+) -> (Vec<(String, String)>, String, serde_json::Value) {
+    use tensorseed_verify::receipt::{
+        H_RECEIPT, RECEIPT_SSE_TRAILER, ReceiptFields, extract_usage,
+    };
+    use tensorseed_verify::response::{
+        H_CLAIM, H_MODEL, H_REQUEST_ID, H_SIGNATURE_MODE, SignedFields, signing_message,
+        sse_trailer,
+    };
+    let mut f = ReceiptFields {
+        timestamp: RX_TS.into(),
+        method: "POST".into(),
+        path: RX_PATH.into(),
+        status,
+        request_sha256: sha256_bytes(RX_REQUEST.as_bytes()),
+        body_sha256: sha256_bytes(engine_body.as_bytes()),
+        usage: extract_usage(engine_body.as_bytes(), stream),
+        signature: String::new(),
+    };
+    let receipt_message = f.message(&c.claim_sha256, RX_RID, "org/tiny");
+    f.signature = hex::encode(key.sign(receipt_message.as_bytes()).to_bytes());
+    let mut body = engine_body.to_string();
+    if stream {
+        body.push_str(&f.sse_trailer());
+    }
+    let v1_sig = |b: &str| {
+        let m = signing_message(
+            &c.claim_sha256,
+            RX_RID,
+            "org/tiny",
+            RX_TS,
+            &sha256_bytes(b.as_bytes()),
+        );
+        let s = hex::encode(key.sign(m.as_bytes()).to_bytes());
+        (
+            m,
+            SignedFields {
+                claim_sha256: c.claim_sha256.clone(),
+                request_id: RX_RID.into(),
+                served_model_id: "org/tiny".into(),
+                timestamp: RX_TS.into(),
+                body_sha256: sha256_bytes(b.as_bytes()),
+                signature: s,
+            },
+        )
+    };
+    let mut h = vec![
+        (H_CLAIM, c.claim_sha256.clone()),
+        (H_REQUEST_ID, RX_RID.to_string()),
+        (H_MODEL, "org/tiny".to_string()),
+    ];
+    let mut v1_message = serde_json::Value::Null;
+    let mut v1_signature = serde_json::Value::Null;
+    if v1 {
+        let (m, sf) = v1_sig(&body);
+        v1_message = m.into();
+        v1_signature = sf.signature.clone().into();
+        if stream {
+            body.push_str(&sse_trailer(&sf));
+            h.push((H_SIGNATURE_MODE, "sse-trailer".into()));
+        } else {
+            for (k, v) in sf.headers().iter().skip(3) {
+                h.push((k, (*v).to_string()));
+            }
+        }
+    }
+    h.push((
+        H_RECEIPT,
+        if stream {
+            RECEIPT_SSE_TRAILER.to_string()
+        } else {
+            f.line()
+        },
+    ));
+    let meta = serde_json::json!({
+        "status": status,
+        "stream": stream,
+        "v1_message": v1_message,
+        "v1_signature": v1_signature,
+        "receipt_message": receipt_message,
+        "receipt_signature": f.signature,
+        "receipt_body_sha256": f.body_sha256,
+        "prompt_tokens": f.usage.prompt_tokens,
+        "completion_tokens": f.usage.completion_tokens,
+    });
+    (pairs(&h), body, meta)
+}
+
+const STREAM_USAGE: &str = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n";
+const STREAM_NO_USAGE: &str =
+    "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n";
+const JSON_USAGE: &str = r#"{"id":"c1","choices":[{"message":{"role":"assistant","content":"Hello"}}],"usage":{"prompt_tokens":9,"completion_tokens":1,"total_tokens":10}}"#;
+const JSON_NO_USAGE: &str =
+    r#"{"id":"c1","choices":[{"message":{"role":"assistant","content":"Hello"}}]}"#;
+const JSON_ERROR: &str = r#"{"error":{"message":"bad request","type":"invalid_request_error"}}"#;
+
+fn replace_header(h: &[(String, String)], name: &str, value: String) -> Vec<(String, String)> {
+    h.iter()
+        .map(|(k, v)| (k.clone(), if k == name { value.clone() } else { v.clone() }))
+        .collect()
+}
+
+fn add_l(sig_hex: &str) -> String {
+    let mut b = hex::decode(sig_hex).unwrap();
+    let mut carry = 0u16;
+    for i in 0..32 {
+        let x = u16::from(b[32 + i]) + u16::from(ED25519_L[i]) + carry;
+        b[32 + i] = (x & 0xff) as u8;
+        carry = x >> 8;
+    }
+    assert_eq!(carry, 0);
+    hex::encode(b)
+}
+
+fn rx_negative(
+    name: &str,
+    why: &str,
+    headers: &[(String, String)],
+    body: &str,
+    expect: serde_json::Value,
+    error: &str,
+) -> serde_json::Value {
+    serde_json::json!({
+        "name": name, "why": why, "headers": headers, "body": body,
+        "expect": expect, "error": error,
+    })
+}
+
+fn receipt_vectors() -> serde_json::Value {
+    use tensorseed_verify::receipt::H_RECEIPT;
+    use tensorseed_verify::response::H_SIGNATURE;
+    let c = vector_claim(None);
+    let key = response_signer();
+    let cases = [
+        ("json-with-usage", JSON_USAGE, 200, false),
+        ("json-without-usage", JSON_NO_USAGE, 200, false),
+        ("json-error-400", JSON_ERROR, 400, false),
+        ("stream-with-usage", STREAM_USAGE, 200, true),
+        ("stream-without-usage", STREAM_NO_USAGE, 200, true),
+    ];
+    let mut positive = Vec::new();
+    for (name, body, status, stream) in cases {
+        let (h, b, meta) = rx_response(&c, &key, body, status, stream, true);
+        let mut v = serde_json::json!({"name": name, "headers": h, "body": b});
+        v.as_object_mut()
+            .unwrap()
+            .extend(meta.as_object().unwrap().clone());
+        positive.push(v);
+    }
+    let (v2_h, v2_b, _) = rx_response(&c, &key, STREAM_USAGE, 200, true, false);
+    positive.push(serde_json::json!({
+        "name": "stream-receipt-only", "headers": v2_h, "body": v2_b,
+        "status": 200, "stream": true,
+    }));
+
+    let base = |o: serde_json::Value| {
+        let mut e = serde_json::json!({
+            "request": RX_REQUEST, "method": "POST", "path": RX_PATH, "status": 200,
+            "require_receipt": true,
+        });
+        e.as_object_mut()
+            .unwrap()
+            .extend(o.as_object().unwrap().clone());
+        e
+    };
+    let (jh, jb, _) = rx_response(&c, &key, JSON_USAGE, 200, false, true);
+    let receipt_line = jh.iter().find(|(k, _)| k == H_RECEIPT).unwrap().1.clone();
+    let (sh, sb, _) = rx_response(&c, &key, STREAM_USAGE, 200, true, false);
+    let v2_at = sb.find(": ts.response-sig/2 ").unwrap();
+    let v2_line = sb[v2_at..].to_string();
+    let events = &sb[..v2_at];
+    let (dh, db, _) = rx_response(&c, &key, STREAM_USAGE, 200, true, true);
+    let v1_at = db.find(": ts.response-sig/1 ").unwrap();
+    let swap = |from: &str, to: &str| {
+        assert!(receipt_line.contains(from), "{from}");
+        replace_header(&jh, H_RECEIPT, receipt_line.replacen(from, to, 1))
+    };
+    // A genuine signature over usage the body does not show.
+    let lying = {
+        use tensorseed_verify::receipt::{ReceiptFields, parse_receipt_line};
+        let mut f: ReceiptFields = parse_receipt_line(&receipt_line).unwrap();
+        f.usage.prompt_tokens = Some(1000);
+        let m = f.message(&c.claim_sha256, RX_RID, "org/tiny");
+        f.signature = hex::encode(key.sign(m.as_bytes()).to_bytes());
+        replace_header(&jh, H_RECEIPT, f.line())
+    };
+    let v1_sig = jh.iter().find(|(k, _)| k == H_SIGNATURE).unwrap().1.clone();
+    let rx_sig = receipt_line
+        .rsplit("signature=")
+        .next()
+        .unwrap()
+        .to_string();
+    let mut weak_claim = vector_claim(None);
+    let mut weak = [0u8; 32];
+    weak[0] = 1;
+    weak_claim.response_key.pubkey = hex::encode(weak);
+    weak_claim.seal().unwrap();
+    let mut forged = [0u8; 64];
+    forged[0] = 1;
+    let forged = hex::encode(forged);
+    let weak_line = {
+        use tensorseed_verify::receipt::parse_receipt_line;
+        let mut f = parse_receipt_line(&receipt_line).unwrap();
+        f.signature.clone_from(&forged);
+        f.line()
+    };
+    let weak_h = replace_header(
+        &replace_header(
+            &replace_header(&jh, H_RECEIPT, weak_line),
+            H_SIGNATURE,
+            forged.clone(),
+        ),
+        "x-tensorseed-claim-sha256",
+        weak_claim.claim_sha256.clone(),
+    );
+
+    let negative = vec![
+        rx_negative(
+            "altered-request",
+            "the buyer sent other bytes than the receipt names",
+            &jh,
+            &jb,
+            base(serde_json::json!({"request": RX_REQUEST.replace("Hi", "Hello")})),
+            "request_mismatch",
+        ),
+        rx_negative(
+            "other-path",
+            "the request went to another path",
+            &jh,
+            &jb,
+            base(serde_json::json!({"path": "/v1/completions"})),
+            "path_mismatch",
+        ),
+        rx_negative(
+            "other-method",
+            "the request used another method",
+            &jh,
+            &jb,
+            base(serde_json::json!({"method": "GET"})),
+            "method_mismatch",
+        ),
+        rx_negative(
+            "other-status",
+            "the buyer saw another status",
+            &jh,
+            &jb,
+            base(serde_json::json!({"status": 201})),
+            "status_mismatch",
+        ),
+        rx_negative(
+            "edited-tokens",
+            "a token count was edited after signing",
+            &swap("prompt_tokens=9", "prompt_tokens=8"),
+            &jb,
+            base(serde_json::json!({})),
+            "bad_signature",
+        ),
+        rx_negative(
+            "edited-status",
+            "the status was edited after signing",
+            &swap("status=200", "status=201"),
+            &jb,
+            base(serde_json::json!({"status": 201})),
+            "bad_signature",
+        ),
+        rx_negative(
+            "usage-not-in-body",
+            "a valid signature over usage the body does not show",
+            &lying,
+            &jb,
+            base(serde_json::json!({})),
+            "usage_mismatch",
+        ),
+        rx_negative(
+            "leading-zero-tokens",
+            "token counts have one decimal form",
+            &swap("prompt_tokens=9", "prompt_tokens=09"),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "signed-tokens",
+            "no sign",
+            &swap("prompt_tokens=9", "prompt_tokens=+9"),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "exponent-tokens",
+            "no exponent",
+            &swap("prompt_tokens=9", "prompt_tokens=9e0"),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "tokens-over-2^53",
+            "at most 2^53 minus 1",
+            &swap("prompt_tokens=9", "prompt_tokens=9007199254740992"),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "uppercase-hex",
+            "hex is lowercase",
+            &swap(
+                &format!("signature={}", &rx_sig[..8]),
+                &format!("signature={}", rx_sig[..8].to_uppercase()),
+            ),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "extra-field",
+            "exactly nine fields",
+            &replace_header(&jh, H_RECEIPT, format!("{receipt_line} x=1")),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "reordered-fields",
+            "fixed order",
+            &swap(
+                "method=POST path=/v1/chat/completions",
+                "path=/v1/chat/completions method=POST",
+            ),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "v1-signature-as-receipt",
+            "a v1 signature never verifies as v2",
+            &swap(
+                &format!("signature={rx_sig}"),
+                &format!("signature={v1_sig}"),
+            ),
+            &jb,
+            base(serde_json::json!({})),
+            "bad_signature",
+        ),
+        rx_negative(
+            "receipt-signature-as-v1",
+            "a v2 signature never verifies as v1",
+            &replace_header(&jh, H_SIGNATURE, rx_sig.clone()),
+            &jb,
+            base(serde_json::json!({})),
+            "bad_signature",
+        ),
+        rx_negative(
+            "non-canonical-s-receipt",
+            "s + l is rejected by verify_strict",
+            &swap(
+                &format!("signature={rx_sig}"),
+                &format!("signature={}", add_l(&rx_sig)),
+            ),
+            &jb,
+            base(serde_json::json!({})),
+            "bad_signature",
+        ),
+        rx_negative(
+            "non-canonical-s-v1",
+            "s + l is rejected by verify_strict",
+            &replace_header(&jh, H_SIGNATURE, add_l(&v1_sig)),
+            &jb,
+            base(serde_json::json!({})),
+            "bad_signature",
+        ),
+        rx_negative(
+            "v1-only-receipt-required",
+            "no receipt when one is required",
+            &jh.iter()
+                .filter(|(k, _)| k != H_RECEIPT)
+                .cloned()
+                .collect::<Vec<_>>(),
+            &jb,
+            base(serde_json::json!({})),
+            "receipt_missing",
+        ),
+        rx_negative(
+            "duplicate-receipt-line",
+            "one receipt line per stream",
+            &sh,
+            &format!("{events}{v2_line}{v2_line}"),
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "receipt-after-v1",
+            "the receipt line comes before the v1 line",
+            &sh,
+            &format!("{events}{}{v2_line}", &db[v1_at..]),
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "receipt-mid-line",
+            "the receipt line starts a line",
+            &sh,
+            &format!("{}x{v2_line}", events.trim_end_matches('\n')),
+            base(serde_json::json!({})),
+            "receipt_malformed",
+        ),
+        rx_negative(
+            "truncated-stream",
+            "a cut stream has no receipt",
+            &sh,
+            events,
+            base(serde_json::json!({})),
+            "missing_header",
+        ),
+        rx_negative(
+            "dropped-event",
+            "every stream byte is covered",
+            &sh,
+            &sb.replacen(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n",
+                "",
+                1,
+            ),
+            base(serde_json::json!({})),
+            "body_hash_mismatch",
+        ),
+    ];
+    let mut negative = negative;
+    negative.push(serde_json::json!({
+        "name": "small-order-response-key",
+        "why": "R = identity and s = 0 pass a plain Ed25519 check for the identity key; verify_strict rejects both",
+        "claim": doc(&weak_claim),
+        "headers": weak_h, "body": jb, "expect": base(serde_json::json!({})), "error": "bad_signature",
+    }));
+    serde_json::json!({
+        "about": "Usage receipts (ts.response-sig/2) and ts.response-sig/1 signatures written as the signing proxy writes them, by a throwaway response key, from a fixed time. Check with now = timestamp. Every negative fails with the given error label in verifyResponse and verify-response.",
+        "claim": doc(&c),
+        "claim_sha256": c.claim_sha256,
+        "response_pubkey_hex": c.response_key.pubkey,
+        "timestamp": RX_TS,
+        "request_id": RX_RID,
+        "served_model_id": "org/tiny",
+        "request": {"method": "POST", "path": RX_PATH, "body": RX_REQUEST, "sha256": sha256_bytes(RX_REQUEST.as_bytes())},
+        "positive": positive,
+        "negative": negative,
+    })
+}
+
+#[test]
+fn receipt_vectors_are_current() {
+    let v = receipt_vectors();
+    assert_eq!(v, receipt_vectors(), "deterministic");
+    write_or_check(VECTORS_RECEIPTS, &v);
+    write_or_check_at(&npm_fixtures_dir().join(VECTORS_RECEIPTS), &v);
+}
+
+fn rx_headers(v: &serde_json::Value) -> Vec<(String, String)> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p[0].as_str().unwrap().into(), p[1].as_str().unwrap().into()))
+        .collect()
+}
+
+fn rx_check(
+    claim: &ServedClaim,
+    headers: &[(String, String)],
+    body: &str,
+    expect: &serde_json::Value,
+) -> Result<tensorseed_verify::receipt::VerifiedResponse, tensorseed_verify::response::SigError> {
+    use tensorseed_verify::receipt::{ReceiptExpect, verify_response};
+    use tensorseed_verify::response::{Expect, parse_rfc3339};
+    let e = Expect {
+        pubkey: hex::decode(&claim.response_key.pubkey)
+            .unwrap()
+            .try_into()
+            .unwrap(),
+        claim_sha256: &claim.claim_sha256,
+        served_model_id: &claim.served_model_id,
+        request_id: Some(RX_RID),
+        requested_model: Some("org/tiny"),
+        now_unix: parse_rfc3339(RX_TS).unwrap(),
+        max_skew_secs: 300,
+        claim_expires_unix: claim.expires_unix().unwrap(),
+        claim_revoked_unix: None,
+    };
+    let rx = ReceiptExpect {
+        request_body: expect["request"].as_str().map(str::as_bytes),
+        method: expect["method"].as_str(),
+        path: expect["path"].as_str(),
+        status: expect["status"].as_u64().map(|s| u16::try_from(s).unwrap()),
+        require: expect["require_receipt"].as_bool().unwrap_or(false),
+    };
+    verify_response(headers, body.as_bytes(), &e, &rx)
+}
+
+/// The `ts.response-sig/1` check exactly as Tensorseed 0.3.2 did it (its
+/// SSE split, message, and the non-strict Ed25519 check), so dual-signed
+/// output is shown to verify for deployed 0.3 verifiers.
+fn verify_as_0_3_2(pubkey: &[u8; 32], headers: &[(String, String)], body: &[u8]) -> bool {
+    use ed25519_dalek::Verifier as _;
+    let get = |n: &str| {
+        headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(n))
+            .map(|(_, v)| v.trim().to_string())
+    };
+    let (ts, bh, sig, signed): (String, String, String, &[u8]) =
+        if get("x-tensorseed-signature-mode").as_deref() == Some("sse-trailer") {
+            let m = b": ts.response-sig/1 ";
+            let Some(start) = body.windows(m.len()).rposition(|w| w == m) else {
+                return false;
+            };
+            if start > 0 && body[start - 1] != b'\n' && body[start - 1] != b'\r' {
+                return false;
+            }
+            let line = std::str::from_utf8(&body[start + m.len()..]).unwrap();
+            let line = line.trim_end_matches(['\r', '\n']);
+            if line.contains('\n') {
+                return false;
+            }
+            let mut t = (String::new(), String::new(), String::new());
+            for part in line.split(' ') {
+                let Some((k, v)) = part.split_once('=') else {
+                    return false;
+                };
+                match k {
+                    "timestamp" => t.0 = v.into(),
+                    "body_sha256" => t.1 = v.into(),
+                    "signature" => t.2 = v.into(),
+                    _ => return false,
+                }
+            }
+            (t.0, t.1, t.2, &body[..start])
+        } else {
+            match (
+                get("x-tensorseed-timestamp"),
+                get("x-tensorseed-body-sha256"),
+                get("x-tensorseed-signature"),
+            ) {
+                (Some(a), Some(b), Some(c)) => (a, b, c, body),
+                _ => return false,
+            }
+        };
+    if sha256_bytes(signed) != bh {
+        return false;
+    }
+    let msg = format!(
+        "ts.response-sig/1\nclaim_sha256={}\nrequest_id={}\nserved_model_id={}\ntimestamp={ts}\nbody_sha256={bh}\n",
+        get("x-tensorseed-claim-sha256").unwrap_or_default(),
+        get("x-tensorseed-request-id").unwrap_or_default(),
+        get("x-tensorseed-served-model").unwrap_or_default(),
+    );
+    let Ok(sig) = hex::decode(sig) else {
+        return false;
+    };
+    let Ok(sig): Result<[u8; 64], _> = sig.try_into() else {
+        return false;
+    };
+    ed25519_dalek::VerifyingKey::from_bytes(pubkey)
+        .unwrap()
+        .verify(msg.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig))
+        .is_ok()
+}
+
+#[test]
+fn receipt_vectors_verify_as_documented() {
+    let v = read_json(VECTORS_RECEIPTS);
+    let c = parse_claim(v["claim"].as_str().unwrap().as_bytes()).unwrap();
+    c.verify().unwrap();
+    let pk: [u8; 32] = hex::decode(&c.response_key.pubkey)
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let vk = ed25519_dalek::VerifyingKey::from_bytes(&pk).unwrap();
+    let all = serde_json::json!({
+        "request": v["request"]["body"], "method": "POST", "path": RX_PATH, "require_receipt": true,
+    });
+    for p in v["positive"].as_array().unwrap() {
+        let name = p["name"].as_str().unwrap();
+        let h = rx_headers(&p["headers"]);
+        let body = p["body"].as_str().unwrap();
+        let mut e = all.clone();
+        e["status"] = p["status"].clone();
+        let r = rx_check(&c, &h, body, &e).unwrap_or_else(|err| panic!("{name}: {err}"));
+        let rc = r.receipt.expect(name);
+        assert!(rc.request_checked, "{name}");
+        if let Some(m) = p["receipt_message"].as_str() {
+            assert_eq!(
+                rc.fields.message(&c.claim_sha256, RX_RID, "org/tiny"),
+                m,
+                "{name}"
+            );
+            let sig: [u8; 64] = hex::decode(p["receipt_signature"].as_str().unwrap())
+                .unwrap()
+                .try_into()
+                .unwrap();
+            vk.verify_strict(m.as_bytes(), &ed25519_dalek::Signature::from_bytes(&sig))
+                .unwrap();
+            assert_eq!(
+                rc.fields.usage.prompt_tokens,
+                p["prompt_tokens"].as_u64(),
+                "{name}"
+            );
+            assert_eq!(
+                rc.fields.usage.completion_tokens,
+                p["completion_tokens"].as_u64(),
+                "{name}"
+            );
+        }
+        // Dual-signed output verifies for a 0.3.2 verifier; receipt only
+        // output has no v1 signature for it to read.
+        assert_eq!(
+            verify_as_0_3_2(&pk, &h, body.as_bytes()),
+            r.v1.is_some(),
+            "{name}"
+        );
+    }
+    let negs = v["negative"].as_array().unwrap();
+    assert!(negs.len() >= 25, "{}", negs.len());
+    for n in negs {
+        let name = n["name"].as_str().unwrap();
+        let claim = n["claim"]
+            .as_str()
+            .map_or_else(|| c.clone(), |d| parse_claim(d.as_bytes()).unwrap());
+        let err = rx_check(
+            &claim,
+            &rx_headers(&n["headers"]),
+            n["body"].as_str().unwrap(),
+            &n["expect"],
+        )
+        .expect_err(name);
+        assert_eq!(err.label(), n["error"].as_str().unwrap(), "{name}: {err}");
+    }
+}

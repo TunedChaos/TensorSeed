@@ -379,6 +379,77 @@ test("every negative wallet vector fails for the documented reason", () => {
   }
 });
 
+const rx = JSON.parse(
+  readFileSync(new URL("./fixtures/receipts-throwaway.json", import.meta.url), "utf8"),
+);
+const RX_NOW = at(rx.timestamp);
+
+function rxInput(c, expect) {
+  return {
+    claim: c.claim ?? rx.claim,
+    headers: c.headers,
+    body: c.body,
+    requestId: rx.request_id,
+    requestedModel: rx.served_model_id,
+    now: RX_NOW,
+    request: expect.request,
+    method: expect.method,
+    path: expect.path,
+    status: expect.status,
+    requireReceipt: expect.require_receipt,
+  };
+}
+
+test("every receipt vector verifies, with its usage, and binds the request", () => {
+  const base = { method: rx.request.method, path: rx.request.path, request: rx.request.body, require_receipt: true };
+  for (const p of rx.positive) {
+    const r = v.verifyResponse(rxInput(p, { ...base, status: p.status }));
+    assert.equal(r.valid, true, `${p.name}: ${JSON.stringify(r)}`);
+    assert.equal(r.receipt.request_checked, true, p.name);
+    assert.equal(r.receipt.request_sha256, rx.request.sha256, p.name);
+    if (p.prompt_tokens !== undefined) {
+      assert.equal(r.receipt.prompt_tokens, p.prompt_tokens, p.name);
+      assert.equal(r.receipt.completion_tokens, p.completion_tokens, p.name);
+    }
+    const dual = p.name !== "stream-receipt-only";
+    assert.deepEqual(
+      r.signatures,
+      dual ? ["ts.response-sig/1", "ts.response-sig/2"] : ["ts.response-sig/2"],
+    );
+  }
+  const json = rx.positive.find((p) => p.name === "json-with-usage");
+  const r = v.verifyResponse(rxInput(json, { ...base, status: 200, request: `${rx.request.body} ` }));
+  assert.equal(r.error, "request_mismatch");
+  // Without the request, the receipt still verifies but says it was not compared.
+  const loose = v.verifyResponse(rxInput(json, { require_receipt: true }));
+  assert.equal(loose.valid, true);
+  assert.equal(loose.receipt.request_checked, false);
+  assert.equal(loose.receipt.prompt_tokens, 9);
+});
+
+test("Node's own Ed25519 verifies the v1 and v2 messages (independent check)", () => {
+  const raw = Buffer.from(rx.response_pubkey_hex, "hex");
+  const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), raw]);
+  const key = createPublicKey({ key: spki, format: "der", type: "spki" });
+  const sig = (h) => Buffer.from(h, "hex");
+  for (const p of rx.positive.filter((p) => p.receipt_message)) {
+    assert.ok(p.receipt_message.startsWith("ts.response-sig/2\n"), p.name);
+    assert.equal(verify(null, Buffer.from(p.receipt_message), key, sig(p.receipt_signature)), true);
+    assert.equal(verify(null, Buffer.from(p.v1_message), key, sig(p.v1_signature)), true);
+    // Domain separation: a receipt signature never verifies as v1.
+    assert.equal(verify(null, Buffer.from(p.v1_message), key, sig(p.receipt_signature)), false);
+  }
+});
+
+test("every negative receipt vector fails for the documented reason", () => {
+  assert.ok(rx.negative.length >= 25);
+  for (const n of rx.negative) {
+    const r = v.verifyResponse(rxInput(n, n.expect));
+    assert.equal(r.valid, false, n.name);
+    assert.equal(r.error, n.error, `${n.name}: ${r.detail}`);
+  }
+});
+
 test("claimUrl and revocationsUrl follow the well-known layout", () => {
   assert.equal(v.claimUrl("https://llm.example.com/v1/"), x.claim_url);
   assert.equal(v.claimUrl("https://llm.example.com"), x.claim_url);

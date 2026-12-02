@@ -1,0 +1,1254 @@
+{
+  "about": "Usage receipts (ts.response-sig/2) and ts.response-sig/1 signatures written as the signing proxy writes them, by a throwaway response key, from a fixed time. Check with now = timestamp. Every negative fails with the given error label in verifyResponse and verify-response.",
+  "claim": "{\n  \"schema\": \"ts.served-weights/1\",\n  \"signed\": false,\n  \"catalog\": {\n    \"name\": \"main\",\n    \"publisher_key_id\": \"CE1E0E3D543DFFB8\",\n    \"manifest_key\": \"ts/v1/repo/model/org/tiny/rev/0000000000000000000000000000000000000000\",\n    \"manifest_sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  },\n  \"type\": \"model\",\n  \"repo\": \"org/tiny\",\n  \"revision\": \"0000000000000000000000000000000000000000\",\n  \"license\": {\n    \"id\": \"apache-2.0\",\n    \"class\": \"open\",\n    \"commercial_serving\": \"allowed\",\n    \"rights_asserted\": false\n  },\n  \"runtime\": \"llama-cpp\",\n  \"engine_version\": \"version: test\",\n  \"entrypoint\": {\n    \"kind\": \"gguf\",\n    \"path\": \"tiny-q4.gguf\"\n  },\n  \"served_model_id\": \"org/tiny\",\n  \"base_url\": \"http://127.0.0.1:8090/v1\",\n  \"public_base_url\": \"https://llm.example.com/v1\",\n  \"files\": [\n    {\n      \"path\": \"tiny-q4.gguf\",\n      \"size\": 10,\n      \"sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    }\n  ],\n  \"response_key\": {\n    \"alg\": \"ed25519\",\n    \"pubkey\": \"b147ba7e55b4fb2c0f9192b702d4d3eafece9fc592914454d1093f62b646f902\"\n  },\n  \"logprobs\": \"required\",\n  \"started_at\": \"2026-12-01T00:00:00Z\",\n  \"created_at\": \"2026-12-01T00:00:00Z\",\n  \"expires_at\": \"2026-12-31T00:00:00Z\",\n  \"claim_sha256\": \"75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\"\n}",
+  "claim_sha256": "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd",
+  "negative": [
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "request_mismatch",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "altered-request",
+      "why": "the buyer sent other bytes than the receipt names"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "path_mismatch",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "other-path",
+      "why": "the request went to another path"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "method_mismatch",
+      "expect": {
+        "method": "GET",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "other-method",
+      "why": "the request used another method"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "status_mismatch",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 201
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "other-status",
+      "why": "the buyer saw another status"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=8 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "edited-tokens",
+      "why": "a token count was edited after signing"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 201
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=201 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "edited-status",
+      "why": "the status was edited after signing"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "usage_mismatch",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=1000 completion_tokens=1 signature=3966e321974006b0238fd66e37b8cf6e7e9036af88aab3989db834c7acd6d5935240f19c3fded9e7005f0210a95bbdd2d6b260bb5451d9d0073ae5c9eb0c7a0a"
+        ]
+      ],
+      "name": "usage-not-in-body",
+      "why": "a valid signature over usage the body does not show"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=09 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "leading-zero-tokens",
+      "why": "token counts have one decimal form"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=+9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "signed-tokens",
+      "why": "no sign"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9e0 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "exponent-tokens",
+      "why": "no exponent"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9007199254740992 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "tokens-over-2^53",
+      "why": "at most 2^53 minus 1"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8B438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "uppercase-hex",
+      "why": "hex is lowercase"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300 x=1"
+        ]
+      ],
+      "name": "extra-field",
+      "why": "exactly nine fields"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z path=/v1/chat/completions method=POST status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "reordered-fields",
+      "why": "fixed order"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ]
+      ],
+      "name": "v1-signature-as-receipt",
+      "why": "a v1 signature never verifies as v2"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "receipt-signature-as-v1",
+      "why": "a v2 signature never verifies as v1"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b12b5c10d9b8838432703f7f5e09829f7922795e7c491c1203d19d589b80f0b310"
+        ]
+      ],
+      "name": "non-canonical-s-receipt",
+      "why": "s + l is rejected by verify_strict"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742eb13f6ca722e5ca1b3f709f303701d77de6a9954be4a257bf2ade3e6c95c0d61a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "non-canonical-s-v1",
+      "why": "s + l is rejected by verify_strict"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "error": "receipt_missing",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ]
+      ],
+      "name": "v1-only-receipt-required",
+      "why": "no receipt when one is required"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "duplicate-receipt-line",
+      "why": "one receipt line per stream"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n: ts.response-sig/1 timestamp=2026-12-01T00:00:00Z body_sha256=18ecec608e3c94d2d4fb3604fe9dd00b30d40cc80d909804bd8551df6a9267bc signature=eed7572d497bfce831c1460c175e6bf98916d349ef68cdcf5265ea14bcd4605ac8e9ac43ebda47c8f881b3eb777ed40ea133becb46d7f362feaf56a8b106a20f\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "receipt-after-v1",
+      "why": "the receipt line comes before the v1 line"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]x: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n",
+      "error": "receipt_malformed",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "receipt-mid-line",
+      "why": "the receipt line starts a line"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n",
+      "error": "missing_header",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "truncated-stream",
+      "why": "a cut stream has no receipt"
+    },
+    {
+      "body": "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n",
+      "error": "body_hash_mismatch",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "dropped-event",
+      "why": "every stream byte is covered"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "claim": "{\n  \"schema\": \"ts.served-weights/1\",\n  \"signed\": false,\n  \"catalog\": {\n    \"name\": \"main\",\n    \"publisher_key_id\": \"CE1E0E3D543DFFB8\",\n    \"manifest_key\": \"ts/v1/repo/model/org/tiny/rev/0000000000000000000000000000000000000000\",\n    \"manifest_sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  },\n  \"type\": \"model\",\n  \"repo\": \"org/tiny\",\n  \"revision\": \"0000000000000000000000000000000000000000\",\n  \"license\": {\n    \"id\": \"apache-2.0\",\n    \"class\": \"open\",\n    \"commercial_serving\": \"allowed\",\n    \"rights_asserted\": false\n  },\n  \"runtime\": \"llama-cpp\",\n  \"engine_version\": \"version: test\",\n  \"entrypoint\": {\n    \"kind\": \"gguf\",\n    \"path\": \"tiny-q4.gguf\"\n  },\n  \"served_model_id\": \"org/tiny\",\n  \"base_url\": \"http://127.0.0.1:8090/v1\",\n  \"public_base_url\": \"https://llm.example.com/v1\",\n  \"files\": [\n    {\n      \"path\": \"tiny-q4.gguf\",\n      \"size\": 10,\n      \"sha256\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    }\n  ],\n  \"response_key\": {\n    \"alg\": \"ed25519\",\n    \"pubkey\": \"0100000000000000000000000000000000000000000000000000000000000000\"\n  },\n  \"logprobs\": \"required\",\n  \"started_at\": \"2026-12-01T00:00:00Z\",\n  \"created_at\": \"2026-12-01T00:00:00Z\",\n  \"expires_at\": \"2026-12-31T00:00:00Z\",\n  \"claim_sha256\": \"2291d32606fd9f354bb9e563312f3fc04ee5d7e50e7638d75cba86cafb88ef1f\"\n}",
+      "error": "bad_signature",
+      "expect": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "request": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+        "require_receipt": true,
+        "status": 200
+      },
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "2291d32606fd9f354bb9e563312f3fc04ee5d7e50e7638d75cba86cafb88ef1f"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=01000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        ]
+      ],
+      "name": "small-order-response-key",
+      "why": "R = identity and s = 0 pass a plain Ed25519 check for the identity key; verify_strict rejects both"
+    }
+  ],
+  "positive": [
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}",
+      "completion_tokens": 1,
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8"
+        ],
+        [
+          "x-tensorseed-signature",
+          "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300"
+        ]
+      ],
+      "name": "json-with-usage",
+      "prompt_tokens": 9,
+      "receipt_body_sha256": "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8",
+      "receipt_message": "ts.response-sig/2\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nmethod=POST\npath=/v1/chat/completions\nrequest_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b\nstatus=200\nbody_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8\nprompt_tokens=9\ncompletion_tokens=1\n",
+      "receipt_signature": "8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300",
+      "status": 200,
+      "stream": false,
+      "v1_message": "ts.response-sig/1\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nbody_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8\n",
+      "v1_signature": "5d7a413b4ed5b08cc642c0a90d5310a86debde264459668cd3ca9a64186e742ec46b764a0882b8c368d3a78d5807f868e6a9954be4a257bf2ade3e6c95c0d60a"
+    },
+    {
+      "body": "{\"id\":\"c1\",\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"Hello\"}}]}",
+      "completion_tokens": null,
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "f1a587ed577c470b66c040ea67835c2cbec6ced222f044dbf083afc6be655800"
+        ],
+        [
+          "x-tensorseed-signature",
+          "216d0f1a91555f737280988965dcd627e44a5a1fbd05db9412590b51a068ee4d98a49ac36325da827429b8d68e339299c711ad551cf0d075012f7d5f95d4ab0e"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=f1a587ed577c470b66c040ea67835c2cbec6ced222f044dbf083afc6be655800 prompt_tokens=- completion_tokens=- signature=57403d710e27cbb374440c61df200fef618099228bbc4699b79239dcb0b72e52cd805d916e01b0a281a35e708fef2ca4d9f41a2ed61add6cd9508d329fde7801"
+        ]
+      ],
+      "name": "json-without-usage",
+      "prompt_tokens": null,
+      "receipt_body_sha256": "f1a587ed577c470b66c040ea67835c2cbec6ced222f044dbf083afc6be655800",
+      "receipt_message": "ts.response-sig/2\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nmethod=POST\npath=/v1/chat/completions\nrequest_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b\nstatus=200\nbody_sha256=f1a587ed577c470b66c040ea67835c2cbec6ced222f044dbf083afc6be655800\nprompt_tokens=-\ncompletion_tokens=-\n",
+      "receipt_signature": "57403d710e27cbb374440c61df200fef618099228bbc4699b79239dcb0b72e52cd805d916e01b0a281a35e708fef2ca4d9f41a2ed61add6cd9508d329fde7801",
+      "status": 200,
+      "stream": false,
+      "v1_message": "ts.response-sig/1\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nbody_sha256=f1a587ed577c470b66c040ea67835c2cbec6ced222f044dbf083afc6be655800\n",
+      "v1_signature": "216d0f1a91555f737280988965dcd627e44a5a1fbd05db9412590b51a068ee4d98a49ac36325da827429b8d68e339299c711ad551cf0d075012f7d5f95d4ab0e"
+    },
+    {
+      "body": "{\"error\":{\"message\":\"bad request\",\"type\":\"invalid_request_error\"}}",
+      "completion_tokens": null,
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-timestamp",
+          "2026-12-01T00:00:00Z"
+        ],
+        [
+          "x-tensorseed-body-sha256",
+          "4790d96300c27267db51a309f536cd880d95de3f1b4a814b0c50fc6e144874b2"
+        ],
+        [
+          "x-tensorseed-signature",
+          "b7a7d1644f8fc39f3472c821cfe02d52b4252ba4d7df6d66a73a0552cc2019d7c2570c2ac13abca44eccf41e393fdc79f652abe86a61f9f99068258afd8bf70c"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=400 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=4790d96300c27267db51a309f536cd880d95de3f1b4a814b0c50fc6e144874b2 prompt_tokens=- completion_tokens=- signature=253c92e753a30e5e28a0092b401bbd37590124fa1c21a2211dfdab17f1e250c035c88f13bc2ffd2367ad204b5684af3884af00741cf3df03e69546dc8c34a101"
+        ]
+      ],
+      "name": "json-error-400",
+      "prompt_tokens": null,
+      "receipt_body_sha256": "4790d96300c27267db51a309f536cd880d95de3f1b4a814b0c50fc6e144874b2",
+      "receipt_message": "ts.response-sig/2\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nmethod=POST\npath=/v1/chat/completions\nrequest_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b\nstatus=400\nbody_sha256=4790d96300c27267db51a309f536cd880d95de3f1b4a814b0c50fc6e144874b2\nprompt_tokens=-\ncompletion_tokens=-\n",
+      "receipt_signature": "253c92e753a30e5e28a0092b401bbd37590124fa1c21a2211dfdab17f1e250c035c88f13bc2ffd2367ad204b5684af3884af00741cf3df03e69546dc8c34a101",
+      "status": 400,
+      "stream": false,
+      "v1_message": "ts.response-sig/1\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nbody_sha256=4790d96300c27267db51a309f536cd880d95de3f1b4a814b0c50fc6e144874b2\n",
+      "v1_signature": "b7a7d1644f8fc39f3472c821cfe02d52b4252ba4d7df6d66a73a0552cc2019d7c2570c2ac13abca44eccf41e393fdc79f652abe86a61f9f99068258afd8bf70c"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n: ts.response-sig/1 timestamp=2026-12-01T00:00:00Z body_sha256=18ecec608e3c94d2d4fb3604fe9dd00b30d40cc80d909804bd8551df6a9267bc signature=eed7572d497bfce831c1460c175e6bf98916d349ef68cdcf5265ea14bcd4605ac8e9ac43ebda47c8f881b3eb777ed40ea133becb46d7f362feaf56a8b106a20f\n\n",
+      "completion_tokens": 1,
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-signature-mode",
+          "sse-trailer"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "stream-with-usage",
+      "prompt_tokens": 9,
+      "receipt_body_sha256": "444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916",
+      "receipt_message": "ts.response-sig/2\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nmethod=POST\npath=/v1/chat/completions\nrequest_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b\nstatus=200\nbody_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916\nprompt_tokens=9\ncompletion_tokens=1\n",
+      "receipt_signature": "8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b",
+      "status": 200,
+      "stream": true,
+      "v1_message": "ts.response-sig/1\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nbody_sha256=18ecec608e3c94d2d4fb3604fe9dd00b30d40cc80d909804bd8551df6a9267bc\n",
+      "v1_signature": "eed7572d497bfce831c1460c175e6bf98916d349ef68cdcf5265ea14bcd4605ac8e9ac43ebda47c8f881b3eb777ed40ea133becb46d7f362feaf56a8b106a20f"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b10feb38a4c246214c38be57acb781ef50d4a069c489f21c1826ee4d147945b1 prompt_tokens=- completion_tokens=- signature=5f0ba9f9a1c4fe72d672eedc8b8e4d8de23d35161dbb34b6b968d969051993a78a79b56f87d3ab69e188d0753bd94b1960fca20f0445d98bb259dcfbcf15e30f\n\n: ts.response-sig/1 timestamp=2026-12-01T00:00:00Z body_sha256=5caffcf33f6e0ce5498113a6ef2f95b801f7d91971772142460212f8fc1eaf49 signature=d009d5ff2780a10f23256d4fb0b2a5797a8d79af9012f67d45b22a18beabed1d9ded80864794b3e199584fdc37d19aa2f38c47f6cd120545e86245a1a2a0f806\n\n",
+      "completion_tokens": null,
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-signature-mode",
+          "sse-trailer"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "stream-without-usage",
+      "prompt_tokens": null,
+      "receipt_body_sha256": "b10feb38a4c246214c38be57acb781ef50d4a069c489f21c1826ee4d147945b1",
+      "receipt_message": "ts.response-sig/2\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nmethod=POST\npath=/v1/chat/completions\nrequest_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b\nstatus=200\nbody_sha256=b10feb38a4c246214c38be57acb781ef50d4a069c489f21c1826ee4d147945b1\nprompt_tokens=-\ncompletion_tokens=-\n",
+      "receipt_signature": "5f0ba9f9a1c4fe72d672eedc8b8e4d8de23d35161dbb34b6b968d969051993a78a79b56f87d3ab69e188d0753bd94b1960fca20f0445d98bb259dcfbcf15e30f",
+      "status": 200,
+      "stream": true,
+      "v1_message": "ts.response-sig/1\nclaim_sha256=75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd\nrequest_id=vec-1\nserved_model_id=org/tiny\ntimestamp=2026-12-01T00:00:00Z\nbody_sha256=5caffcf33f6e0ce5498113a6ef2f95b801f7d91971772142460212f8fc1eaf49\n",
+      "v1_signature": "d009d5ff2780a10f23256d4fb0b2a5797a8d79af9012f67d45b22a18beabed1d9ded80864794b3e199584fdc37d19aa2f38c47f6cd120545e86245a1a2a0f806"
+    },
+    {
+      "body": "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1,\"total_tokens\":10}}\n\ndata: [DONE]\n\n: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b\n\n",
+      "headers": [
+        [
+          "x-tensorseed-claim-sha256",
+          "75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd"
+        ],
+        [
+          "x-tensorseed-request-id",
+          "vec-1"
+        ],
+        [
+          "x-tensorseed-served-model",
+          "org/tiny"
+        ],
+        [
+          "x-tensorseed-receipt",
+          "sse-trailer"
+        ]
+      ],
+      "name": "stream-receipt-only",
+      "status": 200,
+      "stream": true
+    }
+  ],
+  "request": {
+    "body": "{\"model\":\"org/tiny\",\"messages\":[{\"role\":\"user\",\"content\":\"Hi\"}],\"max_tokens\":4}",
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "sha256": "db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b"
+  },
+  "request_id": "vec-1",
+  "response_pubkey_hex": "b147ba7e55b4fb2c0f9192b702d4d3eafece9fc592914454d1093f62b646f902",
+  "served_model_id": "org/tiny",
+  "timestamp": "2026-12-01T00:00:00Z"
+}
