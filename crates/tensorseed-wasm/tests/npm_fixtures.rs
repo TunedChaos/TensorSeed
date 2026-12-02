@@ -44,7 +44,7 @@ fn personal_sign(msg: &[u8]) -> String {
     let mut p = format!("\x19Ethereum Signed Message:\n{}", msg.len()).into_bytes();
     p.extend_from_slice(msg);
     let h: [u8; 32] = sha3::Keccak256::digest(&p).into();
-    let (sig, rid) = sk.sign_prehash_recoverable(&h).unwrap();
+    let (sig, rid) = sk.sign_prehash_recoverable(&h);
     let mut b = sig.to_bytes().to_vec();
     b.push(27 + rid.to_byte());
     format!("0x{}", hex::encode(b))

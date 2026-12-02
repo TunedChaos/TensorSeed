@@ -1100,7 +1100,7 @@ Separate from the publishing policy above (which is about redistribution), clien
 | HF Hub | plain `reqwest` (decided) | `hf-hub` 1.0 was rejected: it pulls `hf-xet` (over 550 crates) and is built around the HF cache layout; we need raw tree hashes, our own layout, streaming verification, and resumable jobs. Xet files still download through resolve URLs. |
 | Serialization | `serde`, `serde_json` | canonical JSON helper (sorted keys) |
 | Hashing / hex | `sha2`, `hex` | streaming SHA-256 |
-| Signatures | `ed25519-dalek` 2.x, `blake2`, `base64` | minisign compatible format (6.9); BSD-3-Clause and MIT/Apache-2.0, pass `deny.toml` |
+| Signatures | `ed25519-dalek` 3.x, `blake2`, `base64` | minisign compatible format (6.9); BSD-3-Clause and MIT/Apache-2.0, pass `deny.toml` |
 | CLI / config | `clap` (derive), `figment` + `toml` | |
 | Errors / logs | `thiserror`, `anyhow`, `tracing`, `tracing-subscriber` | |
 | State | `rusqlite` with bundled SQLite (decided) | synchronous, small, no async pool needed for a CLI; jobs, files, and harvest records in `general.state_db` |

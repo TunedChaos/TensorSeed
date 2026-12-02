@@ -15,6 +15,13 @@ ignore = [
     # has no Drop, so the bug is unreachable. Drop this once librqbit moves to
     # ringbuf >= 0.5.2.
     { id = "RUSTSEC-2026-0293", reason = "only ringbuf<u8> is used (no Drop); unreachable" },
+    # chrono and humantime are marked unmaintained (no vulnerability, no fixed
+    # version). chrono also arrives through librqbit-dht and object_store, and
+    # humantime only through object_store, so replacing our own chrono calls
+    # would not remove either crate. Accepted until those dependencies move to
+    # jiff or time; then drop chrono here too.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no fix; also required by librqbit-dht and object_store" },
+    { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained, no fix; only required by object_store" },
 ]
 
 [licenses]

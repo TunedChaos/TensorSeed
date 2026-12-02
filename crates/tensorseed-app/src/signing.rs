@@ -729,7 +729,7 @@ pub(crate) mod tests {
         let sk = k256::ecdsa::SigningKey::from_slice(&hex::decode(HARDHAT0_KEY).unwrap()).unwrap();
         let mut p = format!("\x19Ethereum Signed Message:\n{}", msg.len()).into_bytes();
         p.extend_from_slice(msg);
-        let (sig, rid) = sk.sign_prehash_recoverable(&keccak256(&p)).unwrap();
+        let (sig, rid) = sk.sign_prehash_recoverable(&keccak256(&p));
         let mut b = sig.to_bytes().to_vec();
         b.push(27 + rid.to_byte());
         format!("0x{}", hex::encode(b))

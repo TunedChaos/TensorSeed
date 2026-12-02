@@ -23,11 +23,11 @@ bs58.workspace = true
 # RFC 3339 parsing only (no clock, so it builds for wasm32).
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 # No `std` (see k256 below).
-ed25519-dalek = { version = "2", default-features = false, features = ["zeroize"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 getrandom = { workspace = true, optional = true }
 hex.workspace = true
 # No `std`: it would pull in OS randomness, which wasm32 lacks.
-k256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
 scrypt = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true

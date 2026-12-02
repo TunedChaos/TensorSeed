@@ -593,7 +593,8 @@ pub fn recover_eip191(message: &[u8], sig_hex: &str) -> Result<String> {
     };
     let sig =
         k256::ecdsa::Signature::from_slice(&b[..64]).map_err(|_| bad("malformed signature"))?;
-    if sig.normalize_s().is_some() {
+    // A high `s` normalizes to a different signature.
+    if sig.normalize_s() != sig {
         return Err(bad("signature s value is not canonical (EIP-2)"));
     }
     let rid = k256::ecdsa::RecoveryId::from_byte(v).ok_or_else(|| bad("bad recovery id"))?;
@@ -602,7 +603,7 @@ pub fn recover_eip191(message: &[u8], sig_hex: &str) -> Result<String> {
     let hash = keccak256(&prefixed);
     let vk = k256::ecdsa::VerifyingKey::recover_from_prehash(&hash, &sig, rid)
         .map_err(|_| bad("signature does not recover to a key"))?;
-    let point = vk.to_encoded_point(false);
+    let point = vk.to_sec1_point(false);
     let h = keccak256(&point.as_bytes()[1..]);
     Ok(format!("0x{}", hex::encode(&h[12..])))
 }
@@ -671,7 +672,7 @@ pub(crate) mod fixtures {
         let sk = k256::ecdsa::SigningKey::from_slice(&hex::decode(HARDHAT0_KEY).unwrap()).unwrap();
         let mut p = format!("\x19Ethereum Signed Message:\n{}", msg.len()).into_bytes();
         p.extend_from_slice(msg);
-        let (sig, rid) = sk.sign_prehash_recoverable(&keccak256(&p)).unwrap();
+        let (sig, rid) = sk.sign_prehash_recoverable(&keccak256(&p));
         let mut b = sig.to_bytes().to_vec();
         b.push(27 + rid.to_byte());
         format!("0x{}", hex::encode(b))
