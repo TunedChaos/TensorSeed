@@ -81,6 +81,12 @@ pub struct InferenceConfig {
     pub api_key_env: String,
     /// Seconds to wait for `/v1/models` after starting the runtime.
     pub ready_timeout_secs: u64,
+    /// Response signatures the signing proxy writes: `both` (default),
+    /// `v1`, or `v2`. Added in 0.4.0.
+    pub receipts: crate::sign_proxy::ReceiptMode,
+    /// `inject` asks the engine for usage on streams the buyer did not ask
+    /// it for; `off` (default) forwards requests unchanged. Added in 0.4.0.
+    pub stream_usage: crate::sign_proxy::StreamUsage,
 }
 
 impl Default for InferenceConfig {
@@ -94,6 +100,8 @@ impl Default for InferenceConfig {
             vllm_args: Vec::new(),
             api_key_env: String::new(),
             ready_timeout_secs: 600,
+            receipts: crate::sign_proxy::ReceiptMode::Both,
+            stream_usage: crate::sign_proxy::StreamUsage::Off,
         }
     }
 }

@@ -960,6 +960,8 @@ alt_speed = true                 # follow [torrent.alt_speed]
 # vllm_args = []
 # api_key_env = ""               # env var with an upstream key, passed as LLAMA_API_KEY / VLLM_API_KEY
 # ready_timeout_secs = 600
+# receipts = "both"              # "both", "v1", or "v2" (0.4.0)
+# stream_usage = "off"           # "off" or "inject" (0.4.0)
 
 [harvest]                        # section 13
 repos = []                       # ids or { id = "org/name", allow_license = ["other"] }

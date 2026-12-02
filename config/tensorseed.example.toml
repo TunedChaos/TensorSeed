@@ -433,3 +433,5 @@ alt_speed = true                 # follow the [torrent.alt_speed] schedule
 # vllm_args = []                 # e.g. ["--max-model-len", "8192"]
 # api_key_env = ""               # env var holding an upstream API key (never stored here)
 # ready_timeout_secs = 600       # wait this long for /v1/models
+# receipts = "both"              # signed responses: "both" (v1 and the v2 usage receipt), "v1", or "v2"
+# stream_usage = "off"           # "inject" asks the engine for usage on streams (changes the request)

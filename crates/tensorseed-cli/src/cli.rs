@@ -966,10 +966,58 @@ pub struct ServeInferenceArgs {
     /// `claim-serving --expires-in`).
     #[arg(long, value_name = "DURATION", value_parser = parse_lifetime, requires = "sign")]
     pub expires_in: Option<u64>,
+    /// Response signatures to write. Default: `inference.receipts` in the
+    /// config, else both.
+    #[arg(long, value_enum, value_name = "MODE", requires = "sign")]
+    pub receipts: Option<ReceiptsArg>,
+    /// Ask the engine for usage on streams the buyer did not ask it for
+    /// (changes the request the engine sees). Default:
+    /// `inference.stream_usage` in the config, else off.
+    #[arg(long, value_enum, value_name = "MODE", requires = "sign")]
+    pub stream_usage: Option<StreamUsageArg>,
     /// Extra arguments passed to the runtime after the configured ones
     /// (after `--`).
     #[arg(last = true, value_name = "ARGS")]
     pub extra: Vec<String>,
+}
+
+/// Response signatures the signing proxy writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ReceiptsArg {
+    /// `ts.response-sig/1` and the `ts.response-sig/2` usage receipt.
+    Both,
+    /// `ts.response-sig/1` only (deprecated).
+    V1,
+    /// The usage receipt only (all buyers on 0.4 or later).
+    V2,
+}
+
+impl From<ReceiptsArg> for tensorseed_app::sign_proxy::ReceiptMode {
+    fn from(a: ReceiptsArg) -> Self {
+        match a {
+            ReceiptsArg::Both => Self::Both,
+            ReceiptsArg::V1 => Self::V1,
+            ReceiptsArg::V2 => Self::V2,
+        }
+    }
+}
+
+/// Stream usage injection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum StreamUsageArg {
+    /// Forward requests unchanged.
+    Off,
+    /// Add `stream_options.include_usage` to streaming requests.
+    Inject,
+}
+
+impl From<StreamUsageArg> for tensorseed_app::sign_proxy::StreamUsage {
+    fn from(a: StreamUsageArg) -> Self {
+        match a {
+            StreamUsageArg::Off => Self::Off,
+            StreamUsageArg::Inject => Self::Inject,
+        }
+    }
 }
 
 /// Logprob tier of an offer.
@@ -1158,6 +1206,14 @@ pub struct SignResponsesArgs {
     /// Response key file (default: response-key.json next to the config).
     #[arg(long, value_name = "PATH")]
     pub response_key: Option<PathBuf>,
+    /// Response signatures to write. Default: `inference.receipts` in the
+    /// config, else both.
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub receipts: Option<ReceiptsArg>,
+    /// Ask the engine for usage on streams the buyer did not ask it for.
+    /// Default: `inference.stream_usage` in the config, else off.
+    #[arg(long, value_enum, value_name = "MODE")]
+    pub stream_usage: Option<StreamUsageArg>,
 }
 
 /// `verify-response` arguments.
@@ -1205,6 +1261,20 @@ pub struct VerifyResponseArgs {
     /// `--revocations` are still read).
     #[arg(long)]
     pub no_revocations: bool,
+    /// The exact request body you sent; the usage receipt must name it.
+    #[arg(long, value_name = "PATH")]
+    pub request: Option<PathBuf>,
+    /// The HTTP method you used; the usage receipt must name it.
+    #[arg(long, value_name = "METHOD")]
+    pub method: Option<String>,
+    /// The request path the seller's proxy saw (for example
+    /// `/v1/chat/completions`, no query); the usage receipt must name it.
+    #[arg(long, value_name = "PATH")]
+    pub path: Option<String>,
+    /// Fail a response without a valid usage receipt
+    /// (`ts.response-sig/2`).
+    #[arg(long)]
+    pub require_receipt: bool,
     /// Print a JSON result.
     #[arg(long)]
     pub json: bool,
@@ -1425,6 +1495,11 @@ pub struct CheckEndpointArgs {
     /// read and you accept not knowing whether the claim was revoked.
     #[arg(long)]
     pub no_revocations: bool,
+    /// Fail a challenge whose response has no valid usage receipt
+    /// (`ts.response-sig/2`). Every receipt is checked against the exact
+    /// request sent, whether or not this is set.
+    #[arg(long)]
+    pub require_receipt: bool,
     /// Print one JSON document (`ts.check-endpoint/1`) on stdout.
     #[arg(long)]
     pub json: bool,

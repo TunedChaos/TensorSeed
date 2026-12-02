@@ -20,13 +20,14 @@ use tensorseed_app::inference::{
     Runtime, ServedWeights, VerifyCopyOptions, check_extra_files, choose_runtime, default_model_id,
     find_binary, license_gate, missing_engine_message, verify_copy,
 };
-use tensorseed_app::sign_proxy::SignProxy;
+use tensorseed_app::sign_proxy::{ProxyOptions, ReceiptMode, SignProxy, StreamUsage};
 use tensorseed_app::signing::{
     ClaimCheck, ClaimExtras, ClaimFile, DEFAULT_MAX_SKEW_SECS, Expect, LogprobsMode,
-    RESPONSE_KEY_FILE, ResponseKey, Revocations, ServedClaim, SigError, WELL_KNOWN_CLAIM,
-    WELL_KNOWN_REVOCATIONS, WalletStatus, claim_from_bytes, claim_path, extract_signed, load_claim,
+    RECEIPT_SCHEMA, RESPONSE_KEY_FILE, RESPONSE_SIG_SCHEMA, ReceiptExpect, ResponseKey,
+    Revocations, ServedClaim, SigError, VerifiedReceipt, VerifiedResponse, WELL_KNOWN_CLAIM,
+    WELL_KNOWN_REVOCATIONS, WalletStatus, claim_from_bytes, claim_path, load_claim,
     load_revocations, parse_rfc3339, revocation_message, revocations_path, valid_reason,
-    verify_fields, write_revocations,
+    verify_response as verify_signed_response, write_revocations,
 };
 use tensorseed_core::commercial::DISCLAIMER;
 
@@ -486,8 +487,34 @@ fn check_base_url(u: &str) -> anyhow::Result<String> {
     Ok(u.trim_end_matches('/').to_string())
 }
 
+/// Proxy options: the flags when given, else `[inference]`.
+pub fn proxy_options(
+    inf: &tensorseed_app::inference::InferenceConfig,
+    receipts: Option<crate::cli::ReceiptsArg>,
+    stream_usage: Option<crate::cli::StreamUsageArg>,
+) -> ProxyOptions {
+    ProxyOptions {
+        receipts: receipts.map_or(inf.receipts, Into::into),
+        stream_usage: stream_usage.map_or(inf.stream_usage, Into::into),
+    }
+}
+
+/// What the proxy signs, for the startup banner.
+pub fn describe_proxy(opts: ProxyOptions) -> String {
+    let r = match opts.receipts {
+        ReceiptMode::Both => "ts.response-sig/1 and usage receipts (ts.response-sig/2)",
+        ReceiptMode::V1 => "ts.response-sig/1 only (deprecated; no usage receipts)",
+        ReceiptMode::V2 => "usage receipts (ts.response-sig/2) only",
+    };
+    match opts.stream_usage {
+        StreamUsage::Off => r.to_string(),
+        StreamUsage::Inject => format!("{r}; stream usage requested from the engine"),
+    }
+}
+
 /// `tensorseed sign-responses`.
 pub async fn sign_responses(
+    cfg: &Config,
     config_path: &Path,
     args: &SignResponsesArgs,
 ) -> anyhow::Result<ExitCode> {
@@ -498,7 +525,8 @@ pub async fn sign_responses(
         )
     })?;
     let (key, _) = load_key(config_path, args.response_key.as_deref())?;
-    let proxy = SignProxy::bind(listen, &args.upstream, &args.claim, key).await?;
+    let opts = proxy_options(&cfg.inference(), args.receipts, args.stream_usage);
+    let proxy = SignProxy::bind(listen, &args.upstream, &args.claim, key, opts).await?;
     let addr = proxy.local_addr()?;
     if !addr.ip().is_loopback() {
         eprintln!(
@@ -508,6 +536,7 @@ pub async fn sign_responses(
     println!("signing proxy on http://{addr} -> {}", args.upstream);
     println!("  claim_sha256 {}", proxy.claim_sha256());
     println!("  claim at     http://{addr}{WELL_KNOWN_CLAIM}");
+    println!("  signs        {}", describe_proxy(opts));
     println!("press Ctrl-C to stop");
     proxy
         .run(async {
@@ -592,6 +621,34 @@ pub async fn discover_claim(
     Ok(Some((c, check, url)))
 }
 
+/// The HTTP status of the last response block in `curl -D` output.
+pub fn parse_status_dump(text: &str) -> Option<u16> {
+    text.lines()
+        .filter(|l| l.starts_with("HTTP/"))
+        .last()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .filter(|s| s.len() == 3)
+        .and_then(|s| s.parse().ok())
+}
+
+/// The receipt as JSON for reports: its fields, whether the request body
+/// was compared, and `null` token counts when not reported.
+pub fn receipt_json(r: &VerifiedReceipt) -> serde_json::Value {
+    let f = &r.fields;
+    serde_json::json!({
+        "schema": RECEIPT_SCHEMA,
+        "timestamp": f.timestamp,
+        "method": f.method,
+        "path": f.path,
+        "status": f.status,
+        "request_sha256": f.request_sha256,
+        "request_checked": r.request_checked,
+        "body_sha256": f.body_sha256,
+        "prompt_tokens": f.usage.prompt_tokens,
+        "completion_tokens": f.usage.completion_tokens,
+    })
+}
+
 /// Parse `curl -D` output: the last response block's header lines.
 pub fn parse_header_dump(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -607,6 +664,18 @@ pub fn parse_header_dump(text: &str) -> Vec<(String, String)> {
         {
             out.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
         }
+    }
+    out
+}
+
+/// The signature forms a verified response carried.
+pub fn signature_names(v: &VerifiedResponse) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if v.v1.is_some() {
+        out.push(RESPONSE_SIG_SCHEMA);
+    }
+    if v.receipt.is_some() {
+        out.push(RECEIPT_SCHEMA);
     }
     out
 }
@@ -648,20 +717,30 @@ async fn verify_inner(args: &VerifyResponseArgs, max_skew: u64) -> anyhow::Resul
     let (revs, rev_from, _) = read_revocation_lists(&sources).await?;
     let claim_revoked_unix = revs.revoked_from(&claim);
     let claim_expires_unix = claim.expires_unix()?;
-    let result = extract_signed(&headers, &body).and_then(|(f, signed)| {
-        let e = Expect {
-            pubkey,
-            claim_sha256: &claim.claim_sha256,
-            served_model_id: &claim.served_model_id,
-            request_id: args.request_id.as_deref(),
-            requested_model: args.model_id.as_deref(),
-            now_unix: checked_at,
-            max_skew_secs: max_skew,
-            claim_expires_unix,
-            claim_revoked_unix,
-        };
-        verify_fields(&f, signed, &e).map(|()| f)
-    });
+    let request_body = args
+        .request
+        .as_ref()
+        .map(|p| std::fs::read(p).with_context(|| format!("reading {}", p.display())))
+        .transpose()?;
+    let e = Expect {
+        pubkey,
+        claim_sha256: &claim.claim_sha256,
+        served_model_id: &claim.served_model_id,
+        request_id: args.request_id.as_deref(),
+        requested_model: args.model_id.as_deref(),
+        now_unix: checked_at,
+        max_skew_secs: max_skew,
+        claim_expires_unix,
+        claim_revoked_unix,
+    };
+    let rx = ReceiptExpect {
+        request_body: request_body.as_deref(),
+        method: args.method.as_deref(),
+        path: args.path.as_deref(),
+        status: parse_status_dump(&headers_text),
+        require: args.require_receipt,
+    };
+    let result = verify_signed_response(&headers, &body, &e, &rx);
     let origin = if source.starts_with("http://") || source.starts_with("https://") {
         Origin::Url(source.clone())
     } else {
@@ -685,8 +764,10 @@ async fn verify_inner(args: &VerifyResponseArgs, max_skew: u64) -> anyhow::Resul
                 "claim_sha256": claim.claim_sha256,
                 "served_model_id": f.served_model_id,
                 "request_id": f.request_id,
-                "timestamp": f.timestamp,
-                "body_sha256": f.body_sha256,
+                "timestamp": f.timestamp(),
+                "body_sha256": f.body_sha256(),
+                "signatures": signature_names(f),
+                "receipt": f.receipt.as_ref().map(receipt_json),
                 "seller_wallet": wallet,
                 "claim_expires_at": claim.expires_at,
                 "revocation_lists": rev_from,
@@ -715,7 +796,27 @@ async fn verify_inner(args: &VerifyResponseArgs, max_skew: u64) -> anyhow::Resul
                 );
                 println!("  model      {}", f.served_model_id);
                 println!("  request id {}", f.request_id);
-                println!("  timestamp  {}", f.timestamp);
+                println!("  timestamp  {}", f.timestamp());
+                println!("  signatures {}", signature_names(f).join(", "));
+                match &f.receipt {
+                    Some(r) => {
+                        let u = &r.fields.usage;
+                        let n = |t: Option<u64>| t.map_or_else(|| "-".into(), |n| n.to_string());
+                        println!(
+                            "  receipt    {} {} status {}, tokens {} in, {} out{}",
+                            r.fields.method,
+                            r.fields.path,
+                            r.fields.status,
+                            n(u.prompt_tokens),
+                            n(u.completion_tokens),
+                            if u.reported() { "" } else { " (not reported)" }
+                        );
+                        if !r.request_checked {
+                            println!("             request body not compared (pass --request)");
+                        }
+                    }
+                    None => println!("  receipt    none"),
+                }
                 match &wallet {
                     Some(a) => println!("  wallet     {a} (claim signature verified)"),
                     None => println!("  wallet     (claim not wallet-signed)"),

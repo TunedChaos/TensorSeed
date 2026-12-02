@@ -301,7 +301,8 @@ pub async fn run(
     }
     let check = claim.verify()?;
     let runtime_root = base.strip_suffix("/v1").unwrap_or(&base).to_string();
-    let proxy = match SignProxy::bind(listen, &runtime_root, &cpath, key).await {
+    let opts = crate::signing::proxy_options(&inf, args.receipts, args.stream_usage);
+    let proxy = match SignProxy::bind(listen, &runtime_root, &cpath, key, opts).await {
         Ok(p) => p,
         Err(e) => {
             let _ = child.kill().await;
@@ -321,6 +322,7 @@ pub async fn run(
     );
     println!("  base_url  {proxy_base} (signing proxy; runtime on {base})");
     println!("  model id  {model_id}");
+    println!("  signs     {}", crate::signing::describe_proxy(opts));
     if let Some(u) = &args.public_url {
         println!("  public    {u}");
     }

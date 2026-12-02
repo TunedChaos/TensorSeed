@@ -2512,6 +2512,67 @@ async fn signed_serving_key_claim_proxy_verify_and_check() {
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["valid"], true);
     assert_eq!(v["seller_wallet"], DEV_WALLET);
+    // Dual-signed by default: the usage receipt binds the exact request.
+    assert_eq!(
+        v["signatures"],
+        serde_json::json!(["ts.response-sig/1", "ts.response-sig/2"])
+    );
+    assert_eq!(v["receipt"]["path"], "/v1/chat/completions");
+    assert_eq!(v["receipt"]["status"], 200);
+    assert_eq!(v["receipt"]["request_checked"], false);
+    let sent = tmp.path().join("req.json");
+    std::fs::write(
+        &sent,
+        serde_json::to_vec(&serde_json::json!({"model": "org/tiny", "messages": []})).unwrap(),
+    )
+    .unwrap();
+    let receipt_args = |req: &std::path::Path, path: &str| -> Vec<String> {
+        vec![
+            "--json".into(),
+            "--require-receipt".into(),
+            "--request".into(),
+            req.to_str().unwrap().into(),
+            "--method".into(),
+            "POST".into(),
+            "--path".into(),
+            path.into(),
+        ]
+    };
+    let o = verify(
+        claim_file.clone(),
+        bp.clone(),
+        receipt_args(&sent, "/v1/chat/completions"),
+    )
+    .await;
+    assert_eq!(code(&o), 0, "{}", stdout(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["receipt"]["request_checked"], true, "{v}");
+    let o = verify(
+        claim_file.clone(),
+        bp.clone(),
+        receipt_args(&sent, "/v1/completions"),
+    )
+    .await;
+    assert_eq!(code(&o), 1);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["error"], "path_mismatch");
+    let other = tmp.path().join("other.json");
+    std::fs::write(&other, b"{}").unwrap();
+    let o = verify(
+        claim_file.clone(),
+        bp.clone(),
+        receipt_args(&other, "/v1/chat/completions"),
+    )
+    .await;
+    assert_eq!(code(&o), 1);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["error"], "request_mismatch");
+    let o = verify(claim_file.clone(), bp.clone(), vec![]).await;
+    assert!(
+        stdout(&o).contains("  receipt    POST /v1/chat/completions status 200"),
+        "{}",
+        stdout(&o)
+    );
     let o = verify(
         claim_file.clone(),
         bp.clone(),
@@ -2646,6 +2707,7 @@ async fn signed_serving_key_claim_proxy_verify_and_check() {
             "--sample",
             "0",
             "--require-signatures",
+            "--require-receipt",
             "--json",
         ],
         &[],
@@ -2655,6 +2717,10 @@ async fn signed_serving_key_claim_proxy_verify_and_check() {
     let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["verdict"], "pass");
     assert_eq!(v["signatures"]["verified"], 4);
+    assert_eq!(v["signatures"]["receipts"], 4);
+    let rc = &v["challenges"][0]["signature"]["receipt"];
+    assert_eq!(rc["request_checked"], true, "{v}");
+    assert_eq!(rc["method"], "POST");
     assert_eq!(v["signatures"]["invalid"], 0);
     assert_eq!(v["signatures"]["claim_sha256"], hash.as_str());
     assert_eq!(v["signatures"]["seller_wallet"], DEV_WALLET);

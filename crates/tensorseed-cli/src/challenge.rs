@@ -477,6 +477,11 @@ async fn check_inner(args: &CheckEndpointArgs, max_skew: u64) -> anyhow::Result<
             "the endpoint serves no claim at its well-known path; pass --claim or drop --require-signatures"
         );
     }
+    if claim.is_none() && args.require_receipt {
+        bail!(
+            "the endpoint serves no claim at its well-known path, so no receipt can be checked; pass --claim or drop --require-receipt"
+        );
+    }
     if let Some((c, _, src)) = &claim {
         if c.catalog.manifest_sha256 != reference.manifest_sha256 {
             bail!(
@@ -549,6 +554,7 @@ async fn check_inner(args: &CheckEndpointArgs, max_skew: u64) -> anyhow::Result<
             max_skew_secs: max_skew,
             claim_expires_unix: c.expires_unix()?,
             claim_revoked_unix: revocation.as_ref().and_then(|(_, t)| *t),
+            require_receipt: args.require_receipt,
         });
     }
     let opts = CheckOptions {
@@ -601,7 +607,8 @@ async fn check_inner(args: &CheckEndpointArgs, max_skew: u64) -> anyhow::Result<
         .as_ref()
         .map_or(verdict, |r| apply_revocations(verdict, &mut decision, r));
     let counts = Counts::of(&results);
-    let (verified, invalid, absent, unverifiable) = SignatureSummary::count(&results);
+    let ((verified, invalid, absent, unverifiable), receipts) =
+        SignatureSummary::count_all(&results);
     let signatures = (claim.is_some() || unverifiable > 0).then(|| SignatureSummary {
         claim_source: claim.as_ref().map(|(_, _, s)| s.clone()),
         claim_sha256: claim.as_ref().map(|(c, _, _)| c.claim_sha256.clone()),
@@ -624,6 +631,7 @@ async fn check_inner(args: &CheckEndpointArgs, max_skew: u64) -> anyhow::Result<
         invalid,
         absent,
         unverifiable,
+        receipts,
     });
     if args.json {
         let report = CheckReport {
@@ -721,6 +729,18 @@ async fn check_inner(args: &CheckEndpointArgs, max_skew: u64) -> anyhow::Result<
                     .map(|w| format!(" (claim signed by wallet {w})"))
                     .unwrap_or_default()
             );
+            if s.claim_sha256.is_some() {
+                println!(
+                    "receipts:   {} of {} verified responses carried a usage receipt{}",
+                    s.receipts,
+                    s.verified,
+                    if args.require_receipt {
+                        " (required)"
+                    } else {
+                        ""
+                    }
+                );
+            }
         }
     }
     Ok(verdict)

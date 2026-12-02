@@ -183,7 +183,7 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::ResponseKey(cmd) => signing::key_cmd(&path, cmd),
         Command::ClaimServing(args) => signing::claim_serving(&load()?, &path, args).await,
         Command::RevokeClaim(args) => signing::revoke_claim(&path, args),
-        Command::SignResponses(args) => signing::sign_responses(&path, args).await,
+        Command::SignResponses(args) => signing::sign_responses(&load()?, &path, args).await,
         Command::VerifyResponse(args) => Ok(match max_skew(args.max_skew, &load) {
             Ok(skew) => signing::verify_response(args, skew).await,
             Err(e) => usage_error(&e),

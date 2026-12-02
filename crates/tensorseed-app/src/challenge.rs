@@ -825,6 +825,8 @@ pub struct SigContext {
     /// `i64::MIN` for `key_compromised`); responses signed at or after it
     /// fail. See [`assess_revocations`].
     pub claim_revoked_unix: Option<i64>,
+    /// Fail a response without a valid usage receipt (added in 0.4.0).
+    pub require_receipt: bool,
 }
 
 /// Signature status of one response.
@@ -849,6 +851,10 @@ pub struct SigResult {
     /// Why, when not verified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The verified usage receipt (`ts.response-sig/2`), when the response
+    /// carried one. Added in 0.4.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<crate::signing::VerifiedReceipt>,
 }
 
 /// One response: the parsed outcome and, when checked, its signature.
@@ -860,7 +866,21 @@ pub struct Answer {
     pub signature: Option<SigResult>,
 }
 
-/// Check the signature headers of a response.
+/// The request a response answers, for the receipt checks.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SentRequest<'a> {
+    /// The exact request body sent.
+    pub body: Option<&'a [u8]>,
+    /// The request path the seller's proxy is expected to see.
+    pub path: Option<&'a str>,
+    /// The HTTP status received.
+    pub status: Option<u16>,
+}
+
+/// Check the signatures of a response: `ts.response-sig/1` and the usage
+/// receipt (`ts.response-sig/2`) when present. A receipt is always checked
+/// against `sent`; with `ctx.require_receipt`, a response without one
+/// fails.
 #[must_use]
 pub fn check_signature(
     ctx: Option<&SigContext>,
@@ -869,32 +889,22 @@ pub fn check_signature(
     request_id: Option<&str>,
     requested_model: &str,
     now_unix: i64,
+    sent: SentRequest<'_>,
 ) -> Option<SigResult> {
-    use crate::signing::{Expect, SigError, extract_signed, verify_fields};
-    let fields = extract_signed(headers, body);
-    let Some(ctx) = ctx else {
-        return match fields {
-            Err(SigError::Absent) => None,
-            _ => Some(SigResult {
-                status: SigStatus::Unverifiable,
-                detail: Some("signed, but no claim was given or found".into()),
-            }),
-        };
+    use crate::signing::{
+        Expect, H_RECEIPT, H_SIGNATURE, H_SIGNATURE_MODE, ReceiptExpect, SigError, verify_response,
     };
-    let (f, body) = match fields {
-        Ok(x) => x,
-        Err(SigError::Absent) => {
-            return Some(SigResult {
-                status: SigStatus::Absent,
-                detail: Some("the response is not signed".into()),
-            });
-        }
-        Err(e) => {
-            return Some(SigResult {
-                status: SigStatus::Invalid,
-                detail: Some(e.to_string()),
-            });
-        }
+    let Some(ctx) = ctx else {
+        let signed = headers.iter().any(|(k, _)| {
+            [H_SIGNATURE, H_SIGNATURE_MODE, H_RECEIPT]
+                .iter()
+                .any(|h| k.eq_ignore_ascii_case(h))
+        });
+        return signed.then(|| SigResult {
+            status: SigStatus::Unverifiable,
+            detail: Some("signed, but no claim was given or found".into()),
+            receipt: None,
+        });
     };
     let e = Expect {
         pubkey: ctx.pubkey,
@@ -907,16 +917,44 @@ pub fn check_signature(
         claim_expires_unix: ctx.claim_expires_unix,
         claim_revoked_unix: ctx.claim_revoked_unix,
     };
-    Some(match verify_fields(&f, body, &e) {
-        Ok(()) => SigResult {
+    let rx = ReceiptExpect {
+        request_body: sent.body,
+        method: sent.body.map(|_| "POST"),
+        path: sent.path,
+        status: sent.status,
+        require: ctx.require_receipt,
+    };
+    Some(match verify_response(headers, body, &e, &rx) {
+        Ok(v) => SigResult {
             status: SigStatus::Verified,
             detail: None,
+            receipt: v.receipt,
+        },
+        Err(SigError::Absent) => SigResult {
+            status: SigStatus::Absent,
+            detail: Some("the response is not signed".into()),
+            receipt: None,
         },
         Err(err) => SigResult {
             status: SigStatus::Invalid,
             detail: Some(err.to_string()),
+            receipt: None,
         },
     })
+}
+
+/// The path a seller's proxy sees for `base_url` plus `rel`: the URL path,
+/// with anything before a final `/v1` of the base removed (a reverse proxy
+/// that serves the seller under a prefix strips it).
+#[must_use]
+pub fn proxy_path(base_url: &str, rel: &str) -> Option<String> {
+    let u = reqwest::Url::parse(base_url).ok()?;
+    let base = u.path().trim_end_matches('/');
+    let base = match base.rfind("/v1") {
+        Some(i) if base.len() == i + 3 => "/v1",
+        _ => base,
+    };
+    Some(format!("{base}/{}", rel.trim_start_matches('/')))
 }
 
 /// An OpenAI compatible endpoint.
@@ -975,7 +1013,16 @@ impl Endpoint {
         };
         let (path, body) = request_body(p, &self.model, s, self.extra.as_ref());
         let url = format!("{}/{path}", self.base_url);
-        let mut req = self.http.post(&url).json(&body);
+        // Keep the exact bytes sent: a usage receipt must name them.
+        let sent = match serde_json::to_vec(&body) {
+            Ok(b) => b,
+            Err(e) => return err(format!("{path}: {e}")),
+        };
+        let mut req = self
+            .http
+            .post(&url)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(sent.clone());
         if let Some(k) = &self.api_key {
             req = req.bearer_auth(k);
         }
@@ -1009,6 +1056,7 @@ impl Endpoint {
             let snippet: String = String::from_utf8_lossy(&bytes).chars().take(200).collect();
             return err(format!("{path}: HTTP {status}: {snippet}"));
         }
+        let expected_path = proxy_path(&self.base_url, path);
         let signature = check_signature(
             self.sig.as_ref(),
             &headers,
@@ -1016,6 +1064,11 @@ impl Endpoint {
             request_id.as_deref(),
             &self.model,
             i64::try_from(tensorseed_core::time::unix_now()).unwrap_or(i64::MAX),
+            SentRequest {
+                body: Some(&sent),
+                path: expected_path.as_deref(),
+                status: Some(status.as_u16()),
+            },
         );
         let v: serde_json::Value = match serde_json::from_slice(&bytes) {
             Ok(v) => v,
@@ -1925,12 +1978,34 @@ pub struct SignatureSummary {
     pub absent: u32,
     /// Signed responses with no claim to check against.
     pub unverifiable: u32,
+    /// Verified responses that carried a verified usage receipt (added in
+    /// 0.4.0).
+    #[serde(default)]
+    pub receipts: u32,
 }
 
 impl SignatureSummary {
     /// Count the per challenge statuses.
     #[must_use]
     pub fn count(results: &[ChallengeResult]) -> (u32, u32, u32, u32) {
+        Self::count_all(results).0
+    }
+
+    /// Count the statuses and the verified receipts.
+    #[must_use]
+    pub fn count_all(results: &[ChallengeResult]) -> ((u32, u32, u32, u32), u32) {
+        let receipts = results
+            .iter()
+            .filter_map(|r| r.signature.as_ref())
+            .filter(|s| s.status == SigStatus::Verified && s.receipt.is_some())
+            .count();
+        (
+            Self::count_statuses(results),
+            u32::try_from(receipts).unwrap_or(u32::MAX),
+        )
+    }
+
+    fn count_statuses(results: &[ChallengeResult]) -> (u32, u32, u32, u32) {
         let mut c = (0, 0, 0, 0);
         for s in results.iter().filter_map(|r| r.signature.as_ref()) {
             match s.status {
@@ -2580,6 +2655,7 @@ mod tests {
             signature: sig.map(|status| SigResult {
                 status,
                 detail: None,
+                receipt: None,
             }),
             elapsed_ms: 0,
         }
@@ -2845,10 +2921,11 @@ mod tests {
             max_skew_secs: 300,
             claim_expires_unix: None,
             claim_revoked_unix: None,
+            require_receipt: false,
         };
         let now = i64::try_from(tensorseed_core::time::unix_now()).unwrap();
         let st = |c: Option<&SigContext>, h: &[(String, String)], b: &[u8], m: &str| {
-            check_signature(c, h, b, Some("r1"), m, now).map(|r| r.status)
+            check_signature(c, h, b, Some("r1"), m, now, SentRequest::default()).map(|r| r.status)
         };
         assert_eq!(st(None, &[], body, "org/tiny"), None);
         assert_eq!(
@@ -2877,6 +2954,114 @@ mod tests {
             st(Some(&wrong), &signed, body, "org/tiny"),
             Some(SigStatus::Invalid)
         );
+    }
+
+    #[test]
+    fn receipts_are_checked_against_the_request_sent() {
+        use crate::signing::tests::key;
+        use crate::signing::{H_CLAIM, H_MODEL, H_RECEIPT, H_REQUEST_ID, ReceiptFields};
+        let k = key();
+        let claim = "a".repeat(64);
+        let req = br#"{"model":"org/tiny"}"#;
+        let body = br#"{"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":1}}"#;
+        let now_s = tensorseed_core::time::now_rfc3339();
+        let f = k.sign_receipt(
+            &claim,
+            "r1",
+            "org/tiny",
+            ReceiptFields {
+                timestamp: now_s,
+                method: "POST".into(),
+                path: "/v1/chat/completions".into(),
+                status: 200,
+                request_sha256: tensorseed_core::hash::sha256_bytes(req),
+                body_sha256: tensorseed_core::hash::sha256_bytes(body),
+                usage: crate::signing::extract_usage(body, false),
+                signature: String::new(),
+            },
+        );
+        let h: Vec<(String, String)> = vec![
+            (H_CLAIM.into(), claim.clone()),
+            (H_REQUEST_ID.into(), "r1".into()),
+            (H_MODEL.into(), "org/tiny".into()),
+            (H_RECEIPT.into(), f.line()),
+        ];
+        let mut ctx = SigContext {
+            pubkey: k.pubkey(),
+            claim_sha256: claim,
+            served_model_id: "org/tiny".into(),
+            max_skew_secs: 300,
+            claim_expires_unix: None,
+            claim_revoked_unix: None,
+            require_receipt: true,
+        };
+        let now = i64::try_from(tensorseed_core::time::unix_now()).unwrap();
+        let sent = |b: &'static [u8], p: &'static str| SentRequest {
+            body: Some(b),
+            path: Some(p),
+            status: Some(200),
+        };
+        let r = check_signature(
+            Some(&ctx),
+            &h,
+            body,
+            Some("r1"),
+            "org/tiny",
+            now,
+            sent(req, "/v1/chat/completions"),
+        )
+        .unwrap();
+        assert_eq!(r.status, SigStatus::Verified);
+        let rc = r.receipt.unwrap();
+        assert!(rc.request_checked);
+        assert_eq!(rc.fields.usage.prompt_tokens, Some(4));
+        let bad = check_signature(
+            Some(&ctx),
+            &h,
+            body,
+            Some("r1"),
+            "org/tiny",
+            now,
+            sent(b"{}", "/v1/chat/completions"),
+        )
+        .unwrap();
+        assert_eq!(bad.status, SigStatus::Invalid);
+        assert!(bad.detail.unwrap().contains("different request body"));
+        let bad = check_signature(
+            Some(&ctx),
+            &h,
+            body,
+            Some("r1"),
+            "org/tiny",
+            now,
+            sent(req, "/v1/completions"),
+        )
+        .unwrap();
+        assert_eq!(bad.status, SigStatus::Invalid);
+        // A required receipt that is missing fails; not required, a v1 only
+        // response would pass (covered above).
+        ctx.require_receipt = true;
+        let r = check_signature(
+            Some(&ctx),
+            &h[..3],
+            body,
+            Some("r1"),
+            "org/tiny",
+            now,
+            SentRequest::default(),
+        )
+        .unwrap();
+        assert_eq!(r.status, SigStatus::Absent);
+        assert_eq!(
+            proxy_path("https://h.example/v1", "chat/completions").unwrap(),
+            "/v1/chat/completions"
+        );
+        assert_eq!(
+            proxy_path("https://h.example/seller/v1/", "completions").unwrap(),
+            "/v1/completions"
+        );
+        assert_eq!(proxy_path("http://127.0.0.1:8090", "x").unwrap(), "/x");
+        assert_eq!(proxy_path("https://h.example/v1x", "x").unwrap(), "/v1x/x");
     }
 
     #[test]
@@ -2934,8 +3119,18 @@ mod tests {
                 max_skew_secs: 300,
                 claim_expires_unix: None,
                 claim_revoked_unix: revoked,
+                require_receipt: false,
             };
-            check_signature(Some(&ctx), &h, body, Some("r1"), "org/tiny", t).unwrap()
+            check_signature(
+                Some(&ctx),
+                &h,
+                body,
+                Some("r1"),
+                "org/tiny",
+                t,
+                SentRequest::default(),
+            )
+            .unwrap()
         };
 
         // Revoked in the past: the run fails, and so does a fresh response.

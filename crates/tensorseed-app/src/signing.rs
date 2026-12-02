@@ -31,6 +31,12 @@ pub use tensorseed_verify::claim::{
     CLAIM_MESSAGE_PREFIX, CLAIM_SCHEMA, ClaimCheck, ClaimSig, LogprobsMode, ResponseKeyRef,
     ServedClaim, WELL_KNOWN_CLAIM, WalletStatus, claim_message, normalize_wallet, recover_eip191,
 };
+pub use tensorseed_verify::receipt::{
+    H_RECEIPT, MAX_TOKENS, RECEIPT_NONE, RECEIPT_SCHEMA, RECEIPT_SSE_TRAILER, ReceiptExpect,
+    ReceiptFields, Usage, UsageScanner, VerifiedReceipt, VerifiedResponse, extract_usage,
+    parse_receipt_line, receipt_message, split_sse_receipt, valid_receipt_method,
+    valid_receipt_path, verify_receipt, verify_response,
+};
 pub use tensorseed_verify::response::{
     DEFAULT_MAX_SKEW_SECS, Expect, H_BODY, H_CLAIM, H_MODEL, H_REQUEST_ID, H_SIGNATURE,
     H_SIGNATURE_MODE, H_TIMESTAMP, MODE_SSE_TRAILER, RESPONSE_SIG_SCHEMA, SigError, SignedFields,
@@ -247,6 +253,21 @@ impl ResponseKey {
             body_sha256: body_sha256.into(),
             signature: hex::encode(sig.to_bytes()),
         }
+    }
+
+    /// Sign a usage receipt (`ts.response-sig/2`). `fields.signature` is
+    /// replaced; the other fields are signed as given.
+    #[must_use]
+    pub fn sign_receipt(
+        &self,
+        claim_sha256: &str,
+        request_id: &str,
+        served_model_id: &str,
+        mut fields: ReceiptFields,
+    ) -> ReceiptFields {
+        let msg = fields.message(claim_sha256, request_id, served_model_id);
+        fields.signature = hex::encode(self.key.sign(msg.as_bytes()).to_bytes());
+        fields
     }
 
     /// Sign a revocation of the claim `claim_sha256` with this key.
