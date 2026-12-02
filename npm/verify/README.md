@@ -86,6 +86,33 @@ fetched the claim) is not the claim's own well-known URL. `maxSkewSecs`
 is 1 to 604800 (default 300); for a stored response, pass the time you
 received it as `now` instead of widening the window.
 
+### Seller wallets
+
+A claim may name a `seller_wallet` and carry that wallet's signature over
+the claim. Wallet kinds are a closed registry in the Rust crate, so a
+claim cannot pick its own verifier:
+
+| `seller_wallet` | `sig.alg` | What the wallet signs |
+|---|---|---|
+| `0x` and 40 lowercase hex | `eip191` | `claimSigningMessage(claim_sha256)` with EIP-191 `personal_sign` |
+| `solana:` and the base58 of the 32 byte Ed25519 public key | `ed25519` | The UTF-8 bytes of the same message, raw (a wallet's "sign message" call) |
+
+`checkClaim` and `checkEndpoint` check the signature and report
+`wallet_kind` (`evm` or `solana`) next to `seller_wallet`. To check a
+signature a seller gives you before it is in a claim (or a revocation, with
+`revocationSigningMessage`):
+
+```js
+const r = verifyWalletSignature(wallet, "ed25519", claimSigningMessage(claimSha256), signature);
+// r.signature is the stored form: 128 lowercase hex for ed25519.
+```
+
+An Ed25519 signature may be hex, padded base64, base58, or a
+`Uint8Array`; it is checked with `verify_strict`, so small-order keys and
+non-canonical signatures fail. The wallet must be written exactly as in a
+claim (no spaces, lowercase `0x` hex, canonical base58). Verifiers before
+0.4.0 reject claims with a `solana:` wallet.
+
 ### Follow lists
 
 A follow list (`ts.follow-list/1`) is a signed list of catalogs, each a

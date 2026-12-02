@@ -45,15 +45,23 @@ fn read_json(name: &str) -> serde_json::Value {
 /// Compare a generated vector file with the committed one, or rewrite it
 /// when `TS_WRITE_VECTORS` is set.
 fn write_or_check(name: &str, value: &serde_json::Value) {
-    let path = vectors_dir().join(name);
+    write_or_check_at(&vectors_dir().join(name), value);
+}
+
+/// The npm package tests read their own copy of shared vectors.
+fn npm_fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../npm/verify/test/fixtures")
+}
+
+fn write_or_check_at(path: &std::path::Path, value: &serde_json::Value) {
     let mut want = serde_json::to_string_pretty(value).unwrap();
     want.push('\n');
     if std::env::var_os("TS_WRITE_VECTORS").is_some() {
-        std::fs::create_dir_all(vectors_dir()).unwrap();
-        std::fs::write(&path, &want).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, &want).unwrap();
         return;
     }
-    let have = std::fs::read_to_string(&path).unwrap_or_default();
+    let have = std::fs::read_to_string(path).unwrap_or_default();
     assert!(
         have == want,
         "{} is out of date; run TS_WRITE_VECTORS=1 cargo test -p tensorseed-verify --test vectors",
@@ -417,6 +425,7 @@ fn wallet_vectors() -> serde_json::Value {
             "claim": doc(&good),
             "claim_sha256": good.claim_sha256,
             "signature_hex": hex::encode(sig),
+            "signature_base58": b58(&sig),
             "revocation": rev,
             "revocation_message": rev.message(),
             "evm_claim": doc(&evm),
@@ -430,6 +439,7 @@ fn wallet_vectors_are_current() {
     let v = wallet_vectors();
     assert_eq!(v, wallet_vectors(), "deterministic");
     write_or_check(VECTORS_WALLETS, &v);
+    write_or_check_at(&npm_fixtures_dir().join(VECTORS_WALLETS), &v);
 }
 
 /// Run the committed tagged-wallet vectors (as any other verifier would).

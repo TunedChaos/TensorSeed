@@ -30,5 +30,6 @@ export const {
   claimSigningMessage,
   revocationSigningMessage,
   recoverWallet,
+  verifyWalletSignature,
 } = api;
 export const CatalogVerifier = raw.CatalogVerifier;

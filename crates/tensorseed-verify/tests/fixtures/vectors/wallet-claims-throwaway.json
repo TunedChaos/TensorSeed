@@ -119,6 +119,7 @@
       }
     },
     "revocation_message": "ts.claim-revocation/1\nclaim_sha256=6f37b3ab9226313f0ff289d5e391778950af484d8ad15df03c1747c329edcba1\nrevoked_at=2026-12-15T00:00:00Z\nreason=superseded\n",
+    "signature_base58": "5eAUyGVxYSPjGDbmtfk5XgugikXb2WK61HmDFy5CCMRcKwRNa3h1YJw2KQhMqMxp93vCBEs5XdFG6tvMCfwSg3BU",
     "signature_hex": "e81dcaafc3360f580cf67486592e18750827391b3e57c6720590b05cc3f6bc982b9ceb7116317b7043939ccf223409860d22aa5d737d0ca519d69d6c04bb6a0f"
   },
   "wallet": {

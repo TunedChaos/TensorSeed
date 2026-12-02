@@ -25,6 +25,10 @@ function bytes(v, what) {
   throw new TypeError(`${what} must be a string, a Uint8Array, or an ArrayBuffer`);
 }
 
+function hex(b) {
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
 function unix(now) {
   if (now === undefined || now === null) return Math.floor(Date.now() / 1000);
   if (now instanceof Date) return Math.floor(now.getTime() / 1000);
@@ -251,5 +255,16 @@ export function makeApi(raw, isReady) {
       ready(), raw.revocation_signing_message(claimSha256, revokedAt, reason)
     ),
     recoverWallet: (message, signature) => (ready(), raw.recover_wallet(message, signature)),
+    verifyWalletSignature: (wallet, alg, message, signature) => {
+      ready();
+      const sig = signature instanceof Uint8Array || signature instanceof ArrayBuffer
+        ? hex(bytes(signature, "signature"))
+        : signature;
+      if (typeof wallet !== "string" || typeof alg !== "string" || typeof message !== "string"
+        || typeof sig !== "string") {
+        throw new TypeError("wallet, alg, and message are strings; signature is a string or bytes");
+      }
+      return JSON.parse(raw.verify_wallet_signature(wallet, alg, message, sig));
+    },
   };
 }

@@ -16,6 +16,7 @@ use tensorseed_verify::response::{
     DEFAULT_MAX_SKEW_SECS, Expect, SigError, check_max_skew, extract_signed, verify_fields,
 };
 use tensorseed_verify::revocation::{Revocations, revocation_message};
+use tensorseed_verify::wallet::parse_wallet;
 use wasm_bindgen::prelude::*;
 
 use crate::{js_err, to_json};
@@ -314,6 +315,10 @@ pub fn verify_response(
         WalletStatus::Verified(a) => Some(a.clone()),
         WalletStatus::NotSigned => None,
     };
+    let wallet_kind = wallet
+        .as_deref()
+        .and_then(|w| parse_wallet(w).ok())
+        .map(|w| w.kind().as_str());
     to_json(&match result {
         Ok(f) => serde_json::json!({
             "valid": true,
@@ -323,6 +328,7 @@ pub fn verify_response(
             "timestamp": f.timestamp,
             "body_sha256": f.body_sha256,
             "seller_wallet": wallet,
+            "wallet_kind": wallet_kind,
             "claim_expires_at": claim.expires_at,
         }),
         Err(e) => serde_json::json!({
@@ -331,12 +337,14 @@ pub fn verify_response(
             "detail": e.to_string(),
             "claim_sha256": claim.claim_sha256,
             "seller_wallet": wallet,
+            "wallet_kind": wallet_kind,
             "claim_expires_at": claim.expires_at,
         }),
     })
 }
 
-/// The exact EIP-191 message a seller wallet signs for a claim hash.
+/// The exact message a seller wallet signs for a claim hash (EIP-191
+/// wallets with the `personal_sign` prefix, Ed25519 wallets raw).
 #[wasm_bindgen]
 pub fn claim_signing_message(claim_sha256: &str) -> String {
     claim_message(claim_sha256)
@@ -357,4 +365,46 @@ pub fn revocation_signing_message(claim_sha256: &str, revoked_at: &str, reason: 
 #[wasm_bindgen]
 pub fn recover_wallet(message: &str, signature: &str) -> Result<String, JsError> {
     tensorseed_verify::claim::recover_eip191(message.as_bytes(), signature).map_err(js_err)
+}
+
+/// Check a seller wallet signature over `message` (the claim or revocation
+/// message) with the one algorithm of the wallet's kind.
+///
+/// `wallet` must be canonical, exactly as written in a claim: a bare `0x`
+/// address in lowercase, or `solana:` and the base58 public key. `alg` must
+/// be `eip191` for a `0x` wallet and `ed25519` for a `solana:` wallet.
+/// `signature`: for `eip191` the 65 byte signature as hex; for `ed25519`
+/// the 64 byte signature as hex, padded base64, or base58 (checked with
+/// `verify_strict`). Returns JSON `{ wallet, wallet_kind, alg, signature }`,
+/// where `signature` is the stored form.
+///
+/// # Errors
+///
+/// The wallet is not canonical or not in the registry, the algorithm does
+/// not belong to the wallet's kind, or the signature is malformed or does
+/// not verify.
+#[wasm_bindgen]
+pub fn verify_wallet_signature(
+    wallet: &str,
+    alg: &str,
+    message: &str,
+    signature: &str,
+) -> Result<String, JsError> {
+    let w = parse_wallet(wallet).map_err(js_err)?;
+    if alg != w.kind().alg() {
+        return Err(js_err(format!(
+            "sig.alg {alg:?} is not valid for {} wallet {wallet} (it uses {})",
+            w.kind().as_str(),
+            w.kind().alg()
+        )));
+    }
+    let sig = w
+        .signature_from_input(message.as_bytes(), signature)
+        .map_err(js_err)?;
+    to_json(&serde_json::json!({
+        "wallet": w.as_str(),
+        "wallet_kind": w.kind().as_str(),
+        "alg": sig.alg,
+        "signature": sig.value,
+    }))
 }

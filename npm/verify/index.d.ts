@@ -52,6 +52,8 @@ export interface ClaimCheckReport {
   expires_at?: string | null;
   revoked?: boolean;
   seller_wallet?: string;
+  /** Kind of `seller_wallet`: `evm` (bare 0x) or a registry namespace such as `solana`. */
+  wallet_kind?: WalletKind;
   wallet_verified?: boolean;
   response_pubkey?: string;
   checks: { name: string; status: CheckStatus; detail: string }[];
@@ -86,7 +88,9 @@ export type VerifyResponseResult =
       valid: true;
       claim_sha256: string;
       claim_expires_at: string | null;
-      seller_wallet: string;
+      /** The seller wallet when the claim's wallet signature verified, otherwise null. */
+      seller_wallet: string | null;
+      wallet_kind: WalletKind | null;
       served_model_id: string;
       request_id: string;
       timestamp: string;
@@ -190,5 +194,32 @@ export function claimUrl(baseUrl: string): string;
 export function revocationsUrl(claimUrl: string): string | undefined;
 export function claimSigningMessage(claimSha256: string): string;
 export function revocationSigningMessage(claimSha256: string, revokedAt: string, reason: string): string;
-/** The 0x address that signed `message` (EIP-191), lowercase. */
+/** The 0x address that signed `message` (EIP-191), lowercase. EVM wallets only. */
 export function recoverWallet(message: string, signature: string): string;
+
+/** Seller wallet kinds in the closed registry. */
+export type WalletKind = "evm" | "solana";
+
+export interface WalletSignatureResult {
+  /** The canonical wallet string. */
+  wallet: string;
+  wallet_kind: WalletKind;
+  alg: "eip191" | "ed25519";
+  /** The signature in its stored form (`0x` and 130 hex, or 128 lowercase hex). */
+  signature: string;
+}
+
+/**
+ * Check a seller wallet signature over `message` (from `claimSigningMessage`
+ * or `revocationSigningMessage`) with the one algorithm of the wallet's kind:
+ * `eip191` for a bare 0x wallet, `ed25519` (raw, `verify_strict`) for a
+ * `solana:<base58 public key>` wallet. `wallet` must be canonical, exactly as
+ * in a claim. An Ed25519 signature may be hex, padded base64, base58, or
+ * bytes. Throws when the wallet, the algorithm, or the signature is wrong.
+ */
+export function verifyWalletSignature(
+  wallet: string,
+  alg: "eip191" | "ed25519",
+  message: string,
+  signature: string | Uint8Array,
+): WalletSignatureResult;
