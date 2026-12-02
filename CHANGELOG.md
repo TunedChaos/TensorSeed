@@ -2,12 +2,50 @@
 
 ## Unreleased (0.4.0)
 
-**Compatibility first.** Verifiers before 0.4.0 (Tensorseed 0.3.x and
-`@tensorseed/verify` 0.3.x) reject a claim whose `seller_wallet` is not a
-bare `0x` address. Claims with a `0x` wallet, or with no wallet, are
-unchanged: same bytes, same `claim_sha256`, and they verify everywhere.
+**Compatibility first.**
+
+- Verifiers before 0.4.0 (Tensorseed 0.3.x and `@tensorseed/verify`
+  0.3.x) reject a claim whose `seller_wallet` is not a bare `0x` address.
+  Claims with a `0x` wallet, or with no wallet, are unchanged: same
+  bytes, same `claim_sha256`, and they verify everywhere.
+- Verifiers before 0.4.0 ignore usage receipts. The proxy keeps writing
+  the `ts.response-sig/1` signature by default, so they keep verifying
+  0.4.0 responses, streams included.
+- `ts.response-sig/1` is deprecated. It stays the default next to the
+  receipt for the whole 0.4 series, and is dropped only in a future major
+  release, announced in this changelog in advance.
+- Response signatures, v1 and v2, are now checked with Ed25519
+  `verify_strict`, as are revocation response key signatures: a
+  small-order public key or a non-canonical `s` is refused. Signatures
+  made by Tensorseed are unaffected.
 
 ### Added
+
+- Signed usage receipts (`ts.response-sig/2`). The signing proxy adds an
+  `X-Tensorseed-Receipt` header to JSON responses, and one more SSE
+  comment line before the v1 line on streams. A receipt binds the SHA-256
+  of the exact request body, the method, path, and status, the response
+  body hash, and the engine's reported `prompt_tokens` and
+  `completion_tokens` (`-` when not reported), signed by the claim's
+  response key. `serve-inference --sign` and `sign-responses` take
+  `--receipts both|v1|v2` (default `both`) and `--stream-usage off|inject`
+  (default `off`; `inject` asks the engine for usage on streaming
+  completions), with defaults in `[inference]` as `receipts` and
+  `stream_usage`.
+- Receipt checks everywhere. `verify-response` checks and prints the
+  receipt and takes `--request`, `--method`, `--path`, and
+  `--require-receipt`; `check-endpoint` checks the receipt on every
+  challenge against the exact request it sent, takes `--require-receipt`,
+  and reports `signatures.receipts` and a per-challenge `receipt`.
+  `tensorseed_verify::receipt` has the Rust API, and `verifyResponse` in
+  `@tensorseed/verify` takes `request`, `method`, `path`, `status`, and
+  `requireReceipt` and returns `signatures` and `receipt`. New error
+  labels: `receipt_missing`, `receipt_malformed`, `request_mismatch`,
+  `method_mismatch`, `path_mismatch`, `status_mismatch`,
+  `usage_mismatch`.
+- Receipt test vectors with throwaway keys
+  (`receipts-throwaway.json`), checked by the Rust tests and by Node's
+  own Ed25519.
 
 - Tagged seller wallets. A claim's `seller_wallet` may be
   `solana:<base58 Ed25519 public key>` (an ed25519 wallet family) next to
@@ -30,6 +68,16 @@ unchanged: same bytes, same `claim_sha256`, and they verify everywhere.
 - Shared test vectors in `crates/tensorseed-verify/tests/fixtures/vectors/`,
   including a frozen set of claims written by 0.3.2 that must keep their
   hashes.
+
+### Changed
+
+- Dependencies: `ed25519-dalek` 3, `k256` 0.14, `url` 2.5.9, and
+  `pin-project-lite` 0.2.19, which clears the open `cargo deny`
+  advisories. Two advisories for unmaintained crates with no fixed
+  version that other dependencies still need (`chrono` and `humantime`)
+  are recorded as accepted in `deny.toml`, with the reason. No format changes.
+- The seller guide lists the engine versions signing and receipts are
+  tested against: llama.cpp build 12366 and vLLM v0.34.0.
 
 ## 0.3.2 (2026-11-15)
 

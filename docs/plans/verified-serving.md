@@ -1113,6 +1113,15 @@ through the proxy passed all 32 challenges with 32 signatures verified,
 and straight at the runtime with the claim it failed every challenge as
 unsigned. A restart kept the wallet-signed claim unchanged.
 
+**0.4.0: usage receipts.** The proxy now also signs a
+`ts.response-sig/2` receipt by default (`--receipts both`), which binds
+the request body hash, method, path, status, and the engine's reported
+token usage; v1 is unchanged and deprecated, and both are checked with
+`verify_strict`. Code: `tensorseed_verify::receipt`. Format, rules, and
+verification: [INTEGRATE-A-MARKETPLACE.md](../INTEGRATE-A-MARKETPLACE.md)
+section 5, design in [multi-chain-claims.md](multi-chain-claims.md)
+section 4.
+
 ### 5.9 Verifier library and npm package (0.3.1)
 
 Everything a buyer or marketplace needs to check a claim, a revocation,

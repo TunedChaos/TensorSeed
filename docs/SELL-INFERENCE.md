@@ -104,6 +104,11 @@ python3 -m venv ~/vllm-env
 See the [vLLM installation guide](https://docs.vllm.ai/en/latest/getting_started/installation/)
 for the GPU and Python versions each release supports.
 
+**Tested versions (0.4.0).** Signed responses and usage receipts are
+tested by hand against llama.cpp build 12366 (commit `31953bcf7`) and
+vLLM v0.34.0. Newer releases usually work; if a receipt shows `-` for
+usage where you expect numbers, compare with these versions first.
+
 ### How Tensorseed finds the engine
 
 In this order:
@@ -560,6 +565,12 @@ What the proxy does:
   one extra SSE comment line, `: ts.response-sig/1 timestamp=...
   body_sha256=... signature=...`, which SSE clients ignore. The headers
   say `X-Tensorseed-Signature-Mode: sse-trailer`.
+- **0.4.0:** adds a signed usage receipt (`ts.response-sig/2`) next to
+  that signature: the `X-Tensorseed-Receipt` header on JSON responses,
+  or one more SSE comment line before the v1 line on streams. It binds
+  the hash of the buyer's exact request body, the method, path, and
+  status, and the token usage your engine reported. Buyers on 0.3.x
+  ignore it and keep verifying the v1 signature.
 - Serves the claim at
   `https://llm.example.com/.well-known/tensorseed/served-weights.json`
   once your reverse proxy forwards that path too (the Caddy example
@@ -570,6 +581,29 @@ What the proxy does:
   request; 404 until you revoke something), next to the claim.
 - Refuses to start with a claim that has expired or that your own list
   revokes.
+
+**Receipt options (0.4.0).** `serve-inference --sign` and
+`sign-responses` take:
+
+- `--receipts both` (the default): the v1 signature and the receipt.
+  `--receipts v1` writes no receipts (deprecated; buyers who require
+  receipts reject you). `--receipts v2` writes only receipts, for when
+  every buyer verifies with 0.4.0 or later; a response that cannot have
+  a receipt (a method other than `GET` or `POST`, or a path with
+  characters outside `A-Z a-z 0-9 / _ . ~ -`) still gets a v1 signature.
+- `--stream-usage off` (the default) or `inject`. Engines report usage
+  on a streamed chat completion only when the request asks with
+  `"stream_options": {"include_usage": true}`; otherwise the receipt
+  says `-` (not reported). `inject` adds that option to streaming
+  completion requests that lack it, so receipts carry token counts, but
+  it changes the request your engine sees and buyers get one extra
+  chunk with empty `choices`. The receipt still names the buyer's
+  original request bytes. With vLLM, starting it with
+  `--enable-force-include-usage` does the same without touching
+  requests.
+
+Set the defaults in the config under `[inference]` as `receipts` and
+`stream_usage`. The startup banner prints what the proxy signs.
 
 Do not let the reverse proxy compress or rewrite these responses (no
 Caddy `encode`, no nginx `gzip` for JSON or event streams on these
@@ -590,7 +624,10 @@ TS_CHECK_KEY=... tensorseed check-endpoint https://llm.example.com/v1 \
 
 `verify-response` exits 0 when the signature, body hash, model, request
 id, claim hash, and timestamp (within `--max-skew`, 300 s by default) all check
-out, 1 when anything fails, and 2 on an error. For a stream, save it with
+out, 1 when anything fails, and 2 on an error. It also checks and prints
+the usage receipt (0.4.0); add `--request <file with the body you sent>`
+to check that it names your request, and `--require-receipt` on either
+command to fail without one. For a stream, save it with
 `curl -N` and pass the raw file as `--body`. Run it against your public
 URL: since 0.3.1 a claim fetched from an address other than its
 `public_base_url` (for example the loopback proxy) fails with

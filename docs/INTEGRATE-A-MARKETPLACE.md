@@ -1077,8 +1077,34 @@ including `/v1/models`:
 | `X-Tensorseed-Timestamp` | RFC 3339 UTC time of signing |
 | `X-Tensorseed-Body-SHA256` | SHA-256 of the exact body bytes, 64 lowercase hex |
 | `X-Tensorseed-Signature` | Ed25519 signature, 128 lowercase hex |
+| `X-Tensorseed-Receipt` | **0.4.0:** the usage receipt ([5.2](#52-the-signed-message)), `sse-trailer` for a stream, or `none` when the request cannot have one |
 
 Other content types pass through unsigned, with the request id echoed.
+
+**0.4.0: usage receipts.** By default the proxy signs each JSON response
+twice: the `ts.response-sig/1` signature above, unchanged, and a
+`ts.response-sig/2` usage receipt in `X-Tensorseed-Receipt`. A 0.3.x
+verifier ignores the receipt header and keeps working. The receipt is
+one line of fields in this fixed order, separated by single spaces:
+
+```text
+X-Tensorseed-Receipt: timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8 prompt_tokens=9 completion_tokens=1 signature=8b438436253ee4a4818bc7d552424131e7900342bdd953d9f621c391c7ca97b13e881a7c9e2072da99a287bb2a88c06422795e7c491c1203d19d589b80f0b300
+```
+
+| Field | Value |
+|---|---|
+| `timestamp` | RFC 3339 UTC time of signing |
+| `method` | `GET` or `POST` |
+| `path` | The request path without the query: starts with `/`, at most 256 bytes of `A-Z a-z 0-9 / _ . ~ -` |
+| `status` | The HTTP status the engine returned, 3 digits |
+| `request_sha256` | SHA-256 of the exact request body the proxy received (for a usual `GET`, the empty body) |
+| `body_sha256` | SHA-256 of the exact response body bytes |
+| `prompt_tokens`, `completion_tokens` | The engine's reported usage, or `-` for both when it reported none ([usage rule](#usage-rule)) |
+| `signature` | Ed25519, 128 lowercase hex |
+
+A request whose method or path falls outside these rules (a query
+does not count; it is dropped) gets `X-Tensorseed-Receipt: none` and the
+v1 signature only. The whole line is at most 1 KiB.
 
 ### 5.2 The signed message
 
@@ -1111,6 +1137,60 @@ Verification, in the order Tensorseed does it (`verify_fields`):
 Replay detection (rejecting a request id you already accepted for the
 same claim) needs state and is left to you.
 
+**0.4.0:** signatures are checked with Ed25519 `verify_strict`, for v1
+and v2 alike: a small-order public key and a non-canonical `s` are
+refused. Signatures from the Tensorseed proxy always pass. Other Ed25519
+libraries may accept some signatures that Tensorseed refuses; the test
+vectors include such cases.
+
+**The receipt message (`ts.response-sig/2`).** The same response key
+signs the UTF-8 bytes of exactly these twelve lines, each ending in
+`\n`, the last one included. The first three values come from the
+headers of [5.1](#51-headers), the rest from the receipt:
+
+```text
+ts.response-sig/2
+claim_sha256=<X-Tensorseed-Claim-SHA256>
+request_id=<X-Tensorseed-Request-Id>
+served_model_id=<X-Tensorseed-Served-Model>
+timestamp=<timestamp>
+method=<method>
+path=<path>
+request_sha256=<request_sha256>
+status=<status>
+body_sha256=<body_sha256>
+prompt_tokens=<prompt_tokens>
+completion_tokens=<completion_tokens>
+```
+
+The first line separates the two schemas: a v1 signature never verifies
+as a receipt, or the reverse. Receipt verification, in order
+(`verify_receipt`): the receipt line parses in the one allowed form (no
+extra, missing, or reordered fields, lowercase hex, canonical decimal
+token counts); steps 2 to 7 of the list above with the receipt's
+timestamp and body hash; then the token counts equal what the [usage
+rule](#usage-rule) reads from the body (`usage_mismatch` otherwise);
+then, when you pass them, the method, path, status, and the exact
+request body you sent (`method_mismatch`, `path_mismatch`,
+`status_mismatch`, `request_mismatch`); then the claim's expiry and
+revocation by the signed timestamp.
+
+#### Usage rule
+
+Signer and verifier read usage the same way (`extract_usage`):
+
+- **JSON body:** the top level `usage.prompt_tokens` and
+  `usage.completion_tokens`, both plain JSON integers (no fraction,
+  exponent, or sign) from 0 to 2^53 minus 1, exact in JavaScript. If
+  either is missing or not such a number, both are `-`.
+- **Stream:** every `data:` line is read as one JSON value (`[DONE]` is
+  skipped, as are lines over 1 MiB); the last one with a usage object
+  meeting the rule above wins. With none, both are `-`.
+
+A receipt states what the engine reported. It does not prove the
+numbers are right; to check them, count tokens yourself with the
+model's tokenizer from the claimed files.
+
 ### 5.3 Streams
 
 For `"stream": true`, the proxy passes events through as they arrive.
@@ -1131,6 +1211,36 @@ The signature is over the same six line message, with the timestamp and
 body hash taken from the trailer. A stream that was cut short, or whose
 upstream failed, has no trailer and is unsigned. Keep the raw bytes (for
 example `curl -N -o`) to verify.
+
+**0.4.0:** a receipted stream also carries `X-Tensorseed-Receipt:
+sse-trailer`, and ends with two comment lines, the receipt first:
+
+```text
+data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":1,"total_tokens":10}}
+
+data: [DONE]
+
+: ts.response-sig/2 timestamp=2026-12-01T00:00:00Z method=POST path=/v1/chat/completions status=200 request_sha256=db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b body_sha256=444011ccb0462957de20fcc67932ab766ea7b08476bdaadc5d24b0ab61e12916 prompt_tokens=9 completion_tokens=1 signature=8262160588a3373e96df44c04e9db709251b22ef5e883acbfd6890e90266f39b9434f65ab2a177e6bfd45ac415f94c1a61fa55e539dc83b95e24ef1b3046ab0b
+
+: ts.response-sig/1 timestamp=2026-12-01T00:00:00Z body_sha256=18ecec608e3c94d2d4fb3604fe9dd00b30d40cc80d909804bd8551df6a9267bc signature=eed7572d497bfce831c1460c175e6bf98916d349ef68cdcf5265ea14bcd4605ac8e9ac43ebda47c8f881b3eb777ed40ea133becb46d7f362feaf56a8b106a20f
+
+```
+
+The receipt's `body_sha256` covers the engine's bytes, everything before
+the `: ts.response-sig/2 ` line. The v1 line's `body_sha256` covers
+everything before **it**, receipt line included, so a 0.3.x verifier
+checks the v1 line exactly as before. A verifier finds the last
+`: ts.response-sig/2 ` marker, which must start a line and end in a
+blank line; after it may come nothing or exactly one v1 line, and the
+bytes before it may not contain another signature line. Anything else
+is `receipt_malformed`.
+
+Engines report stream usage only when asked: the request must set
+`"stream_options": {"include_usage": true}` (vLLM can also be started
+with `--enable-force-include-usage`). Without it the receipt carries
+`-`. A seller can opt in to `--stream-usage inject`, which adds that
+option to streaming completion requests that lack it; the receipt's
+`request_sha256` still names the bytes you sent.
 
 ### 5.4 With the CLI
 
@@ -1205,11 +1315,60 @@ one body byte changed:
 
 Error labels: `absent`, `missing_header`, `malformed_header`,
 `claim_mismatch`, `request_id_mismatch`, `model_mismatch`,
-`timestamp_skew`, `body_hash_mismatch`, `bad_signature`, and in 0.3.1
-`claim_expired`, `claim_revoked`, and `url_mismatch`. Exit status is
+`timestamp_skew`, `body_hash_mismatch`, `bad_signature`, in 0.3.1
+`claim_expired`, `claim_revoked`, and `url_mismatch`, and in 0.4.0
+`receipt_missing`, `receipt_malformed`, `request_mismatch`,
+`method_mismatch`, `path_mismatch`, `status_mismatch`, and
+`usage_mismatch`. Exit status is
 0 valid, 1 invalid or unsigned, and 2 for an error (for example a claim
 that does not verify). For a stream, pass the raw saved stream as
 `--body`.
+
+#### Receipts (0.4.0)
+
+`verify-response` checks a receipt whenever the response has one, and
+prints it. Pass what you sent to bind it to your request:
+`--request <file>` (the exact body bytes), `--method`, and `--path`;
+`--require-receipt` fails a response without one. The status comes
+from the saved headers. A run against the published test vectors:
+
+```text
+$ tensorseed verify-response --claim claim.json --headers h.txt --body b.json \
+    --request-id vec-1 --at 2026-12-01T00:00:10Z \
+    --request req.json --method POST --path /v1/chat/completions --require-receipt
+valid: signed by the response key of claim 75f9f01591e31b53f8ac80fb70ca6e9fe5d00bdc8eeb5b1592705a63f6c469bd
+  model      org/tiny
+  request id vec-1
+  timestamp  2026-12-01T00:00:00Z
+  signatures ts.response-sig/1, ts.response-sig/2
+  receipt    POST /v1/chat/completions status 200, tokens 9 in, 1 out
+  wallet     (claim not wallet-signed)
+  claim      expires 2026-12-31T00:00:00Z (in 28d 1h)
+note: timestamp checked as of 2026-12-01T00:00:10Z, not now
+```
+
+Without `--request` the receipt still verifies, and the output says the
+request body was not compared. `--json` gains `signatures` and a
+`receipt` object (`null` token counts when not reported):
+
+```json
+"receipt": {
+  "body_sha256": "b24d6ded2426b269f97c497d1f230803651d48f3468ba7d2bea6a3723dcf05c8",
+  "completion_tokens": 1,
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "prompt_tokens": 9,
+  "request_checked": true,
+  "request_sha256": "db78450fbb4e083ef22779ecd217c621a607e5c7460681e9948d9ca01e85fb7b",
+  "schema": "ts.response-sig/2",
+  "status": 200,
+  "timestamp": "2026-12-01T00:00:00Z"
+},
+"signatures": ["ts.response-sig/1", "ts.response-sig/2"],
+```
+
+The same response checked against another request body fails with
+`"error": "request_mismatch"` (exit 1).
 
 #### Skew window
 
@@ -1351,6 +1510,70 @@ fn check(
 }
 ```
 
+**0.4.0: receipts.** `tensorseed_verify::receipt::verify_response`
+checks v1, the receipt, or both, whichever the response carries, and
+compares the receipt with what you sent:
+
+```rust
+use tensorseed_verify::claim::parse_claim;
+use tensorseed_verify::receipt::{ReceiptExpect, verify_response};
+use tensorseed_verify::response::Expect;
+
+/// Check one response and its usage receipt against the request you sent.
+fn check(
+    claim_json: &[u8],
+    headers: &[(String, String)],
+    body: &[u8],
+    request_body: &[u8],
+    sent_request_id: &str,
+    now_unix: i64,
+) -> anyhow::Result<()> {
+    let claim = parse_claim(claim_json)?;
+    claim.verify()?;
+    let v = verify_response(
+        headers,
+        body,
+        &Expect {
+            pubkey: claim.response_pubkey()?,
+            claim_sha256: &claim.claim_sha256,
+            served_model_id: &claim.served_model_id,
+            request_id: Some(sent_request_id),
+            requested_model: None,
+            now_unix,
+            max_skew_secs: 300,
+            claim_expires_unix: claim.expires_unix()?,
+            claim_revoked_unix: None,
+        },
+        &ReceiptExpect {
+            request_body: Some(request_body),
+            method: Some("POST"),
+            path: Some("/v1/chat/completions"),
+            status: None,
+            require: true,
+        },
+    )
+    .map_err(|e| anyhow::anyhow!("{} ({})", e, e.label()))?;
+    let r = v.receipt.expect("required above");
+    println!(
+        "valid receipt for {}: status {}, prompt_tokens {:?}, completion_tokens {:?}",
+        v.request_id, r.fields.status, r.fields.usage.prompt_tokens, r.fields.usage.completion_tokens
+    );
+    Ok(())
+}
+```
+
+Against the JSON and stream test vectors, then with another request body:
+
+```text
+valid receipt for vec-1: status 200, prompt_tokens Some(9), completion_tokens Some(1)
+valid receipt for vec-1: status 200, prompt_tokens None, completion_tokens None
+Error: the receipt is for a different request body than the one sent (request_mismatch)
+```
+
+`status: None` takes the status from the receipt; pass the status you
+saw to compare it. `extract_usage`, `parse_receipt_line`, and
+`split_sse_receipt` in the same module are the pieces.
+
 `tensorseed_verify::claim_check` has the full `check-claim` logic as pure
 functions (`check_document`, `check_origin`, `check_revocation`,
 `build_report`) for callers that fetch the claim and the catalog
@@ -1391,6 +1614,21 @@ if (report.verdict !== "pass") throw new Error(JSON.stringify(report.checks));
 // Per response: the exact bytes, the headers, and the request id you sent.
 const result = verifyResponse({ claim, headers: res.headers, body, requestId, requestedModel, revocations });
 if (!result.valid) console.warn(result.error); // body_hash_mismatch, claim_revoked, ...
+```
+
+**0.4.0:** pass what you sent to check the receipt as well. `request`
+is the exact body bytes (or a string), and `requireReceipt` fails a
+response without one:
+
+```js
+const result = verifyResponse({
+  claim, headers: res.headers, body, requestId,
+  request: sentBody, method: "POST", path: "/v1/chat/completions", requireReceipt: true,
+});
+// result.signatures: ["ts.response-sig/1", "ts.response-sig/2"]
+// result.receipt: { schema, timestamp, method, path, status, request_sha256,
+//   request_checked, body_sha256, prompt_tokens, completion_tokens }
+// another request body: result.valid === false, result.error === "request_mismatch"
 ```
 
 `checkClaim(claim, options)` runs the checks that need no catalog (best
@@ -1490,7 +1728,8 @@ export function verifyResponse(claim, headers, body, { requestId, model, maxSkew
 This sketch skips the header format checks of step 1 in
 [5.2](#52-the-signed-message), and the expiry and revocation rules of
 [4.8](#48-expiry-and-revocation); add them if you accept responses at
-scale. Check the wallet signature as in [4.4](#44-the-wallet-signature).
+scale. It checks v1 only, and `node:crypto` does not apply every
+`verify_strict` rule; prefer the package. Check the wallet signature as in [4.4](#44-the-wallet-signature).
 
 ### 5.7 Rules for a gateway on the request path
 
@@ -1502,8 +1741,15 @@ scale. Check the wallet signature as in [4.4](#44-the-wallet-signature).
   and sellers are told not to compress these paths at their reverse
   proxy. If your HTTP client decompresses transparently, verify the
   decoded bytes.
-- **Forward streams untouched**, including the final comment line, if
-  your buyers verify too.
+- **Forward streams untouched**, including the final comment lines, if
+  your buyers verify too. Forward `X-Tensorseed-Receipt` as well.
+- **Keep the request bytes (0.4.0).** A receipt names the SHA-256 of the
+  exact request body the proxy received. Hash what you send after your
+  own edits, and keep those bytes if you want to show the receipt to a
+  third party later.
+- **Bill from the receipt only after it verifies,** and only with a
+  body that matches it; a valid signature over numbers the body does not
+  show is `usage_mismatch`, not a smaller bill.
 - **Request ids.** Send a fresh, unpredictable id per call, require the
   echo, and keep recent ids per claim to reject replays.
 - **A missing or invalid signature on a listing that advertised signing
@@ -1697,6 +1943,13 @@ What `check-endpoint` does:
   differs from the claim's `served_model_id`, and it then requires a
   valid signature on every challenge response. `--require-signatures`
   fails when the endpoint serves no claim.
+- **0.4.0:** checks the usage receipt on every challenge response that
+  has one, against the exact body, method, and path it sent and the
+  status it got. `--require-receipt` fails a challenge whose response
+  has none, and needs a claim. The text output adds
+  `receipts:   8 of 8 verified responses carried a usage receipt
+  (required)`, and the JSON adds `signatures.receipts` and a `receipt`
+  object to each challenge's `signature`.
 - **0.3.1:** with a claim, fetches the seller's revocation list
   (`/.well-known/tensorseed/revocations.json` next to a claim read from
   its well-known path, else at the endpoint) and any `--revocations`
@@ -1943,6 +2196,7 @@ tier includes the ones above it.
 | Claimed | A `ts.served-weights/1` claim at the well-known path that passes `check-claim` (0.3.1) or loads in Tensorseed and matches a catalog you trust ([4.5](#45-match-the-claim-to-a-catalog-you-trust)), and passes the listing checks ([4.6](#46-listing-checks)) | The seller states which exact files it serves, and the files exist in a signed catalog |
 | Signed | Claimed, plus responses verify against the claim's response key, ideally on every proxied call | Answers came from the holder of that key and were not changed on the way |
 | Wallet bound | Signed, plus a valid `sig` from a `seller_wallet` (any kind, [4.4](#44-the-wallet-signature)) you link to the seller account | The statement is tied to a wallet the seller controls |
+| Receipted (0.4.0, optional) | Signed, plus a valid `ts.response-sig/2` receipt on every proxied call, checked against the request you sent (`--require-receipt`, `requireReceipt`) | Each answer is tied to the exact request, path, and status, with usage the seller signed; the counts are the seller's statement |
 | Spot checked | Signed, plus regular `check-endpoint` runs with secret sets and calibrated tolerances that keep passing | The endpoint behaves like the claimed file on your prompts, within your tolerances |
 
 Show the evidence date (last claim fetch, last challenge run) next to
@@ -2021,6 +2275,15 @@ weights. That needs hardware attestation, which 0.3.2 does not have
   A claim with any unknown field is invalid.
 - **Keep reference sets secret** until you reveal them, and keep
   `--api-key-env` keys out of logs and shell history.
+- **What a receipt does not prove (0.4.0).** A receipt proves the
+  seller's key signed this request, response, status, and usage. It does
+  not prove the token counts are correct, which model produced the
+  answer, or how long it took. Recount with the tokenizer if you bill on
+  it.
+- **A request hash can be confirmed by guessing.** For a short or
+  predictable prompt, anyone holding the receipt can test candidate
+  request bodies against `request_sha256`. Receipts go to the buyer;
+  treat them as revealing the request when you share them.
 - **Replay and staleness are yours to handle.** Use fresh request ids
   and a skew window that fits your use.
 - **Revocations need no trusted host, but they need fetching.** An
@@ -2059,7 +2322,7 @@ weights. That needs hardware attestation, which 0.3.2 does not have
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
-| `verify-response` | valid | invalid or unsigned | error (for example the claim does not verify) |
+| `verify-response` | valid | invalid or unsigned, or no receipt with `--require-receipt` | error (for example the claim does not verify) |
 | `check-endpoint` | pass | fail | inconclusive, unsupported, or an error that prevents a verdict |
 | `check-claim` (0.3.1) | every check passed (warnings allowed) | any check failed | the claim, the catalog, or the seller's revocation list could not be read (`inconclusive`), or a `--revocations` list could not be read |
 | `calibrate-reference` (0.3.1) | calibrated copy written | error | |
@@ -2073,6 +2336,8 @@ weights. That needs hardware attestation, which 0.3.2 does not have
 | Served model id | 1 to 256 printable ASCII, no spaces |
 | Signature timestamp skew | 300 s by default; 1 s to 7 days (`--max-skew`, `[verify] max_skew_secs`); stored responses: `verify-response --at` |
 | Signed body | 64 MiB |
+| Receipt line (header or trailer) | 1 KiB; path at most 256 bytes; token counts at most 2^53 minus 1 (0.4.0) |
+| Stream usage scan | lines over 1 MiB are skipped (0.4.0) |
 | Coin anchor grace | 192 blocks (`[chia] chain_grace_blocks`) |
 | Revocation list | 4 MiB when fetched, at most 10,000 entries (0.3.1) |
 | Claim lifetime (`--expires-in`) | 1 hour to 400 days (0.3.1) |
