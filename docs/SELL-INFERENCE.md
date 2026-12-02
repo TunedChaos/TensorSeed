@@ -479,13 +479,26 @@ you. Tensorseed never holds your wallet key or any marketplace key.
    0ede3bbbbaf3d449e0ebc66470d2646ccf6033805120dcc077cf555a3d2bef70
    ```
 
-   Sign it with EIP-191 (`personal_sign`) in your own wallet, then attach
-   the signature. Tensorseed checks that it recovers to the wallet in the
-   claim:
+   How you sign depends on the wallet you named with `--wallet`:
+
+   | `--wallet` | How to sign |
+   |---|---|
+   | `0x...` (an EVM wallet) | EIP-191 (`personal_sign`) in your own wallet |
+   | `solana:<base58 public key>` (0.4.0; an ed25519 wallet family) | Your wallet's "sign message" call over the exact UTF-8 bytes, raw. Never sign a transaction. Tensorseed also prints the message bytes in hex for tools that sign bytes |
+
+   Then attach the signature. Tensorseed checks that it verifies for the
+   wallet in the claim:
 
    ```sh
    tensorseed claim-serving <path to served-weights.json> --sig 0x...
+   # a solana: wallet: the 64 byte signature as hex, padded base64, or base58
+   tensorseed claim-serving <path to served-weights.json> --sig <signature>
    ```
+
+   Buyers and marketplaces on Tensorseed 0.3.x reject a claim with a
+   `solana:` wallet; use a `0x` wallet if they may not have upgraded to
+   0.4.0. `revoke-claim --print-message` and `--wallet-sig` follow the same
+   rules for each kind.
 
    Restarting `serve-inference --sign` with the same settings keeps the
    signed claim. Changing the file, model id, endpoint, engine version,

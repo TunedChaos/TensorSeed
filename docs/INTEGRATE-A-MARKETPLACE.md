@@ -612,13 +612,13 @@ signed with a throwaway wallet:
 | `base_url` | The local signing proxy address, usually loopback. Not for you to call | yes |
 | `public_base_url` | The public base URL buyers call. Should be `https` | no |
 | `files` | Every file the seller verified, each with `path`, `size`, `sha256` | yes |
-| `seller_wallet` | `0x` and 40 lowercase hex, as plain data | no |
+| `seller_wallet` | A bare `0x` and 40 lowercase hex (EVM), or **0.4.0:** `solana:` and the base58 of a 32 byte Ed25519 public key ([4.4](#44-the-wallet-signature)). Plain data until the wallet signs | no |
 | `response_key` | `{"alg":"ed25519","pubkey":"<64 lowercase hex>"}` | yes |
 | `logprobs` | `required` (the endpoint returns logprobs) or `none` | yes |
 | `started_at`, `created_at` | RFC 3339 UTC | yes |
 | `expires_at` | **0.3.1.** RFC 3339 UTC; the claim is not valid after it, and must be later than `created_at` ([4.8](#48-expiry-and-revocation)) | no |
 | `claim_sha256` | See [4.3](#43-the-canonical-hash-claim_sha256) | yes |
-| `sig` | `{"alg":"eip191","value":"0x<65 bytes as hex>"}` | no |
+| `sig` | `{"alg":"eip191","value":"0x<65 bytes as hex>"}` for a `0x` wallet, or **0.4.0:** `{"alg":"ed25519","value":"<128 lowercase hex>"}` for a `solana:` wallet | no |
 
 Unknown fields are rejected: Tensorseed refuses a claim with any field
 that is not in this table.
@@ -691,18 +691,34 @@ When Tensorseed reads a claim (`claim_from_bytes` in Rust, used by
 every command that takes one), it also requires: `claim_sha256` and
 `catalog.manifest_sha256` are 64 lowercase hex; `response_key` is
 `ed25519` with a valid 32 byte public key; `served_model_id` is valid;
-`seller_wallet`, if present, is already lowercase; `signed` agrees with
-`sig`; `expires_at`, if present (0.3.1), is RFC 3339 and later than
-`created_at`; and the wallet signature, if present, recovers to
-`seller_wallet`. Reading a claim does not look at the clock; expiry is
+`seller_wallet`, if present, is in its one canonical form (a lowercase
+`0x` address, or a `solana:` wallet whose base58 decodes to a valid,
+canonically encoded Ed25519 key that is not of small order); `signed`
+agrees with `sig`; `expires_at`, if present (0.3.1), is RFC 3339 and later
+than `created_at`; and the wallet signature, if present, verifies for
+`seller_wallet` with the algorithm of its kind. Reading a claim does not look at the clock; expiry is
 checked by `check-claim` and `verify-response`. A missing or non `https` `public_base_url` is only a
 warning, so check it yourself ([4.6](#46-listing-checks)).
 
 ### 4.4 The wallet signature
 
-`seller_wallet` and `sig` are optional. When present, `sig.value` is an
-Ethereum `personal_sign` (EIP-191) signature by `seller_wallet` over
-this exact message:
+`seller_wallet` and `sig` are optional. Wallet kinds are a closed list in
+Tensorseed, so a claim cannot choose its own verifier. Each kind has one
+way to write the wallet, one signature algorithm, and fixed signed bytes:
+
+| Kind | `seller_wallet` | `sig.alg` | What is signed | `sig.value` |
+|---|---|---|---|---|
+| `evm` | `0x` and 40 lowercase hex | `eip191` | The message below, with Ethereum `personal_sign` (EIP-191) | `0x` and 65 bytes as hex |
+| `solana` (0.4.0; an ed25519 wallet family) | `solana:` and the base58 of the 32 byte Ed25519 public key | `ed25519` | The UTF-8 bytes of the message below, raw (a wallet's "sign message" call, never a transaction) | 128 lowercase hex (64 bytes) |
+
+Any other namespace, an `eip155:` prefix, uppercase or padded forms, and a
+mismatched pair (for example `ed25519` with a `0x` wallet) are errors, not
+warnings. Tensorseed 0.3.x rejects a claim with a `solana:` wallet
+(`a wallet address starts with 0x`), so integrators must be
+on 0.4.0 or later to accept one; claims with a `0x` wallet are unchanged
+and verify everywhere. `seller_wallet`, including its namespace, is inside
+`claim_sha256`, so a signature made for one wallet cannot be replayed for
+another. Every kind signs this exact message:
 
 ```text
 tensorseed served-weights/1:
@@ -721,9 +737,31 @@ const ok = verifyMessage(`tensorseed served-weights/1:\n${claim.claim_sha256}`, 
   .toLowerCase() === claim.seller_wallet;
 ```
 
-ethers does not enforce low `s`; Tensorseed does. Whether a wallet must
-be present, and whether it must match a seller account you already
-know, is your policy.
+ethers does not enforce low `s`; Tensorseed does.
+
+For a `solana:` wallet the base58 part is the public key itself, so
+there is no recovery step. Tensorseed checks the signature with
+`verify_strict`, which also rejects small-order keys and a non-canonical
+`s`. With Node's built-in Ed25519 and any base58 decoder (`bs58` here):
+
+```js
+import { createPublicKey, verify } from "node:crypto";
+import bs58 from "bs58";
+const raw = bs58.decode(claim.seller_wallet.slice("solana:".length)); // 32 bytes
+const key = createPublicKey({
+  key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), raw]),
+  format: "der",
+  type: "spki",
+});
+const ok = verify(null, Buffer.from(`tensorseed served-weights/1:\n${claim.claim_sha256}`),
+  key, Buffer.from(claim.sig.value, "hex"));
+```
+
+Node's check is not strict; `verifyWalletSignature` in
+`@tensorseed/verify` (0.4.0) runs the same strict check as the CLI.
+`check-claim` reports `wallet_kind` (`evm` or `solana`) next to
+`seller_wallet`. Whether a wallet must be present, and whether it must
+match a seller account you already know, is your policy.
 
 ### 4.5 Match the claim to a catalog you trust
 
@@ -971,9 +1009,11 @@ it has none):
 An entry is checked against the claim it names, so you need not trust
 whoever hosts the list, and you can merge lists or keep your own. Each
 entry carries `response_sig` (Ed25519 by the claim's `response_key`),
-`wallet_sig` (`{"alg":"eip191","value":"0x..."}` by the claim's
-`seller_wallet`), or both, over this message (a newline after every
-line, including the last):
+`wallet_sig` (by the claim's `seller_wallet`, with the algorithm and
+value form of its kind from [4.4](#44-the-wallet-signature):
+`{"alg":"eip191","value":"0x..."}` or, 0.4.0, `{"alg":"ed25519","value":"<128 hex>"}`),
+or both, over this message (a newline after every line, including the
+last):
 
 ```text
 ts.claim-revocation/1
@@ -1902,7 +1942,7 @@ tier includes the ones above it.
 | Listed | Base URL, model id, `/v1/models` healthy | Nothing beyond your usual terms |
 | Claimed | A `ts.served-weights/1` claim at the well-known path that passes `check-claim` (0.3.1) or loads in Tensorseed and matches a catalog you trust ([4.5](#45-match-the-claim-to-a-catalog-you-trust)), and passes the listing checks ([4.6](#46-listing-checks)) | The seller states which exact files it serves, and the files exist in a signed catalog |
 | Signed | Claimed, plus responses verify against the claim's response key, ideally on every proxied call | Answers came from the holder of that key and were not changed on the way |
-| Wallet bound | Signed, plus a valid `sig` from a `seller_wallet` you link to the seller account | The statement is tied to a wallet the seller controls |
+| Wallet bound | Signed, plus a valid `sig` from a `seller_wallet` (any kind, [4.4](#44-the-wallet-signature)) you link to the seller account | The statement is tied to a wallet the seller controls |
 | Spot checked | Signed, plus regular `check-endpoint` runs with secret sets and calibrated tolerances that keep passing | The endpoint behaves like the claimed file on your prompts, within your tolerances |
 
 Show the evidence date (last claim fetch, last challenge run) next to
@@ -1967,6 +2007,12 @@ weights. That needs hardware attestation, which 0.3.2 does not have
   the seller's own wallet software over a message Tensorseed prints
   (`claim-serving`). Chia anchoring is the catalog publisher's wallet,
   not yours or the seller's.
+- **Wallet kinds are a closed list (0.4.0).** A claim names its wallet
+  kind only through the form of `seller_wallet`, and the verifier knows
+  every kind and its one algorithm in advance. A claim cannot introduce a
+  new algorithm, and an unknown namespace is an error. A wallet signature
+  ties the claim to a key; which person or account owns that key is for
+  you to establish.
 - **Pin publishers out of band.** Take catalog public keys and store ids
   from a source you trust, never from a claim, a mirror, or a seller.
   The claim's `catalog.publisher_key_id` is a hint only.
@@ -2031,6 +2077,8 @@ weights. That needs hardware attestation, which 0.3.2 does not have
 | Revocation list | 4 MiB when fetched, at most 10,000 entries (0.3.1) |
 | Claim lifetime (`--expires-in`) | 1 hour to 400 days (0.3.1) |
 | Follow list | 1 MiB, at most 1000 catalogs (0.3.1) |
+| `seller_wallet` | 128 bytes; a `solana:` address decodes to exactly 32 bytes (0.4.0) |
+| Wallet signature input | 256 bytes; `solana:` signatures as 128 hex, padded base64, or base58, stored as 128 lowercase hex (0.4.0) |
 
 ## 13. Planned (not in 0.3.2)
 

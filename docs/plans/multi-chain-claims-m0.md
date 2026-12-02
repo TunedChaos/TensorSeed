@@ -113,7 +113,9 @@ features off.
 |---|---|---|
 | 0.3.2 baseline (before M1) | 995,049 bytes | 378,480 bytes |
 
-The size after M1 is recorded in the M1 notes below.
+After M1 (tagged wallets with bs58 and the wallet registry), built the
+same way: 1,008,246 bytes, gzip 385,582. That is 13,197 bytes more
+(1.33 percent), and 7,102 bytes more gzipped.
 
 ## 5. EAS schema UID
 

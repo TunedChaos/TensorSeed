@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased (0.4.0)
+
+**Compatibility first.** Verifiers before 0.4.0 (Tensorseed 0.3.x and
+`@tensorseed/verify` 0.3.x) reject a claim whose `seller_wallet` is not a
+bare `0x` address. Claims with a `0x` wallet, or with no wallet, are
+unchanged: same bytes, same `claim_sha256`, and they verify everywhere.
+
+### Added
+
+- Tagged seller wallets. A claim's `seller_wallet` may be
+  `solana:<base58 Ed25519 public key>` (an ed25519 wallet family) next to
+  the bare `0x` form. The wallet signs the same claim message raw with
+  Ed25519 (`sig.alg` `ed25519`, `sig.value` 128 lowercase hex), checked
+  with `verify_strict`. Revocations accept the same wallets in
+  `wallet_sig`. Claims stay `ts.served-weights/1`.
+- Wallet kinds are a closed registry: an unknown namespace, an `eip155:`
+  prefix, uppercase or padded wallets, base58 that is not exactly 32 bytes
+  or not canonical, small-order or non-canonically encoded keys, and a
+  mismatched wallet kind and `sig.alg` are errors.
+- `claim-serving --wallet`, `serve-inference --wallet`,
+  `revoke-claim --print-message`, and `--expect-wallet` take either form.
+  The printed instructions name the signing call for each kind and, for
+  raw signing, the exact message bytes in hex. `--sig` and `--wallet-sig`
+  take an Ed25519 signature as hex, padded base64, or base58.
+- `ts.claim-check/1` and the `check-endpoint` signature summary gain
+  `wallet_kind`. `@tensorseed/verify` gains `verifyWalletSignature`, and
+  its results gain `wallet_kind`.
+- Shared test vectors in `crates/tensorseed-verify/tests/fixtures/vectors/`,
+  including a frozen set of claims written by 0.3.2 that must keep their
+  hashes.
+
 ## 0.3.2 (2026-11-15)
 
 0.3.2 makes a fresh install work without hand editing, renames the
