@@ -33,8 +33,13 @@ Publisher: Tuned Chaos. License: AGPL-3.0-or-later.
 Read from source at the versions below; no model was downloaded. The
 llama.cpp build is the one used for every measurement in
 [verified-serving.md](verified-serving.md) (build 12366, commit
-`31953bcf7`). The repository pins no vLLM version, so the latest stable
+`31953bcf7`). No vLLM version was pinned before, so the latest stable
 release at the time of the survey (v0.34.0) was read.
+
+**Pinned for 0.4.0 (decided 2026-12-02).** The manual engine runs before
+the 0.4.0 tag use llama.cpp build 12366 (commit `31953bcf7`) and vLLM
+v0.34.0, the versions surveyed here. The seller guide lists them as the
+tested versions ([SELL-INFERENCE.md](../SELL-INFERENCE.md), section 3).
 
 | Endpoint | llama.cpp build 12366 | vLLM v0.34.0 |
 |---|---|---|
@@ -116,6 +121,11 @@ features off.
 After M1 (tagged wallets with bs58 and the wallet registry), built the
 same way: 1,008,246 bytes, gzip 385,582. That is 13,197 bytes more
 (1.33 percent), and 7,102 bytes more gzipped.
+
+After M2 (usage receipts, plus the `ed25519-dalek` 3 and `k256` 0.14
+update that cleared the `cargo deny` advisories), built the same way:
+1,072,316 bytes, gzip 412,360. That is 64,070 bytes more than after M1
+(6.35 percent), and 26,778 bytes more gzipped.
 
 ## 5. EAS schema UID
 

@@ -48,6 +48,13 @@ the workflow checks it, or the **Check version** job fails:
   release day
 - the dated section in `CHANGELOG.md`
 
+Before a release that changes response signing (0.4.0 and later), run
+the signing proxy by hand in front of the pinned engine versions listed
+in [SELL-INFERENCE.md](SELL-INFERENCE.md) (section 3, tested versions):
+`check-endpoint --require-signatures --require-receipt` must pass against
+each, for a plain and a streamed request, and the results go in the
+changelog.
+
 Leave `site/src/lib/release.ts` on the current release until the new one
 is published, since every download link on tensorseed.dev comes from it.
 Then set `VERSION`, add or rename any assets in its lists, and deploy
