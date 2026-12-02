@@ -53,10 +53,11 @@ if (report.verdict !== "pass") throw new Error("claim did not verify");
 
 // 2. For each response: send your own X-Tensorseed-Request-Id, read the
 //    body as bytes, then verify the signature headers.
+const sent = new TextEncoder().encode(JSON.stringify(request));
 const res = await fetch("https://seller.example/v1/chat/completions", {
   method: "POST",
   headers: { "content-type": "application/json", "x-tensorseed-request-id": requestId },
-  body: JSON.stringify(request),
+  body: sent,
 });
 const body = new Uint8Array(await res.arrayBuffer());
 const result = verifyResponse({
@@ -67,9 +68,24 @@ const result = verifyResponse({
   requestedModel: request.model,
   responseUrl: "https://seller.example/v1/chat/completions", // must be under public_base_url
   revocations,      // optional: the seller's revocations.json, merged with yours
+  request: sent,    // 0.4.0: the exact bytes you sent, checked against the usage receipt
+  method: "POST",
+  path: "/v1/chat/completions",
+  requireReceipt: true, // fail a response without a ts.response-sig/2 receipt
 });
 if (!result.valid) console.warn("unsigned or altered response:", result.error);
+// result.receipt: { method, path, status, request_sha256, request_checked,
+//   prompt_tokens, completion_tokens, ... } or null; prompt_tokens is null
+//   when the engine reported no usage.
 ```
+
+**Usage receipts (0.4.0).** A seller's proxy signs a `ts.response-sig/2`
+receipt next to the older signature. `verifyResponse` checks it whenever
+the response has one, and compares it with `request`, `method`, `path`,
+and `status` when you pass them (`request_mismatch`, `method_mismatch`,
+`path_mismatch`, `status_mismatch`). Token counts the body does not show
+fail with `usage_mismatch`. `result.signatures` lists the forms that
+verified. The counts are what the seller's engine reported, not a proof.
 
 `checkClaim(claim, options)` runs every check that needs no catalog, so its
 best verdict is `inconclusive`. A claim past its `expires_at`, or revoked
