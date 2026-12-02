@@ -624,10 +624,9 @@ pub async fn discover_claim(
 /// The HTTP status of the last response block in `curl -D` output.
 pub fn parse_status_dump(text: &str) -> Option<u16> {
     text.lines()
-        .filter(|l| l.starts_with("HTTP/"))
-        .last()
+        .rfind(|l| l.starts_with("HTTP/"))
         .and_then(|l| l.split_whitespace().nth(1))
-        .filter(|s| s.len() == 3)
+        .filter(|s| s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|s| s.parse().ok())
 }
 

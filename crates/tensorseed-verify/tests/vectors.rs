@@ -721,7 +721,7 @@ fn receipt_vectors() -> serde_json::Value {
     let v2_at = sb.find(": ts.response-sig/2 ").unwrap();
     let v2_line = sb[v2_at..].to_string();
     let events = &sb[..v2_at];
-    let (dh, db, _) = rx_response(&c, &key, STREAM_USAGE, 200, true, true);
+    let (_, db, _) = rx_response(&c, &key, STREAM_USAGE, 200, true, true);
     let v1_at = db.find(": ts.response-sig/1 ").unwrap();
     let swap = |from: &str, to: &str| {
         assert!(receipt_line.contains(from), "{from}");

@@ -15,7 +15,7 @@
 //! Since 0.4.0 every response signature is checked with Ed25519
 //! `verify_strict`, which rejects small-order public keys and signatures
 //! with a small-order `R` as well as a non-canonical `s`. The usage receipt
-//! (`ts.response-sig/2`) is in [`crate::receipt`]; [`verify_response`]
+//! (`ts.response-sig/2`) is in [`crate::receipt`]; [`verify_response`](crate::receipt::verify_response)
 //! checks both forms of one response.
 
 use serde::{Deserialize, Serialize};
