@@ -3,7 +3,8 @@
 
 //! Verified serving in WebAssembly: claims (`ts.served-weights/1`),
 //! revocations (`ts.claim-revocations/1`), and signed responses
-//! (`ts.response-sig/1`). Every check runs in
+//! (`ts.response-sig/1`, and since 0.4.0 the `ts.response-sig/2` usage
+//! receipt). Every check runs in
 //! [`tensorseed_verify`]; these functions only convert JSON in and out.
 
 use serde::Deserialize;
@@ -12,8 +13,9 @@ use tensorseed_verify::claim_check::{
     CatalogResult, ClaimCheckOptions, Origin, RevocationInput, build_report, response_url_error,
     unparsable_report,
 };
+use tensorseed_verify::receipt::{RECEIPT_SCHEMA, ReceiptExpect, VerifiedResponse};
 use tensorseed_verify::response::{
-    DEFAULT_MAX_SKEW_SECS, Expect, SigError, check_max_skew, extract_signed, verify_fields,
+    DEFAULT_MAX_SKEW_SECS, Expect, RESPONSE_SIG_SCHEMA, SigError, check_max_skew,
 };
 use tensorseed_verify::revocation::{Revocations, revocation_message};
 use tensorseed_verify::wallet::parse_wallet;
@@ -214,6 +216,44 @@ struct ResponseOptions {
     /// The URL the request was sent to; it must be under the claim's
     /// `public_base_url`.
     response_url: Option<String>,
+    /// The HTTP method used; a receipt must name it (0.4.0).
+    method: Option<String>,
+    /// The request path the seller's proxy saw; a receipt must name it
+    /// (0.4.0).
+    path: Option<String>,
+    /// The HTTP status received; a receipt must name it (0.4.0).
+    status: Option<u16>,
+    /// Fail a response without a valid usage receipt (0.4.0).
+    require_receipt: bool,
+}
+
+fn receipt_value(v: &VerifiedResponse) -> serde_json::Value {
+    v.receipt.as_ref().map_or(serde_json::Value::Null, |r| {
+        let f = &r.fields;
+        serde_json::json!({
+            "schema": RECEIPT_SCHEMA,
+            "timestamp": f.timestamp,
+            "method": f.method,
+            "path": f.path,
+            "status": f.status,
+            "request_sha256": f.request_sha256,
+            "request_checked": r.request_checked,
+            "body_sha256": f.body_sha256,
+            "prompt_tokens": f.usage.prompt_tokens,
+            "completion_tokens": f.usage.completion_tokens,
+        })
+    })
+}
+
+fn signature_names(v: &VerifiedResponse) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if v.v1.is_some() {
+        out.push(RESPONSE_SIG_SCHEMA);
+    }
+    if v.receipt.is_some() {
+        out.push(RECEIPT_SCHEMA);
+    }
+    out
 }
 
 /// Headers as an object (`{"name": "value"}`) or a list of pairs.
@@ -249,15 +289,21 @@ fn headers_from(json: &str) -> Result<Vec<(String, String)>, JsError> {
 /// (for streams, the whole stream including the closing signature line).
 ///
 /// Returns JSON `{ valid, error, detail, claim_sha256, served_model_id,
-/// request_id, timestamp, body_sha256, seller_wallet, claim_expires_at }`.
-/// `error` is a stable label (`absent`, `bad_signature`, `body_hash_mismatch`,
-/// `timestamp_skew`, `claim_expired`, `claim_revoked`, and so on).
+/// request_id, timestamp, body_sha256, signatures, receipt, seller_wallet,
+/// claim_expires_at }`. `error` is a stable label (`absent`,
+/// `bad_signature`, `body_hash_mismatch`, `timestamp_skew`,
+/// `claim_expired`, `claim_revoked`, `receipt_missing`, `usage_mismatch`,
+/// and so on). `receipt` is the verified usage receipt or `null`.
+///
+/// `request` is the exact request body sent, when known; a receipt must
+/// name it.
 ///
 /// `options_json` (every field optional): `request_id`, `requested_model`,
 /// `now_unix`, `max_skew_secs` (default 300, 1 to 604800), `revocations`,
 /// `origin_url` (where the claim was fetched; it must be its own
-/// well-known URL), and `response_url` (where the request went; it must be
-/// under `public_base_url`). A failed URL check is `url_mismatch`.
+/// well-known URL), `response_url` (where the request went; it must be
+/// under `public_base_url`), and for the receipt `method`, `path`,
+/// `status`, and `require_receipt`. A failed URL check is `url_mismatch`.
 /// For a stored response, pass the time it was received as `now_unix`
 /// rather than widening `max_skew_secs`.
 ///
@@ -270,6 +316,7 @@ pub fn verify_response(
     headers_json: &str,
     body: &[u8],
     options_json: &str,
+    request: Option<Vec<u8>>,
 ) -> Result<String, JsError> {
     let o: ResponseOptions = if options_json.trim().is_empty() {
         ResponseOptions::default()
@@ -286,20 +333,25 @@ pub fn verify_response(
         None => None,
     };
     let headers = headers_from(headers_json)?;
-    let result = extract_signed(&headers, body).and_then(|(f, signed)| {
-        let e = Expect {
-            pubkey,
-            claim_sha256: &claim.claim_sha256,
-            served_model_id: &claim.served_model_id,
-            request_id: o.request_id.as_deref(),
-            requested_model: o.requested_model.as_deref(),
-            now_unix: secs(o.now_unix),
-            max_skew_secs,
-            claim_expires_unix: claim.expires_unix().ok().flatten(),
-            claim_revoked_unix: revoked,
-        };
-        verify_fields(&f, signed, &e).map(|()| f)
-    });
+    let e = Expect {
+        pubkey,
+        claim_sha256: &claim.claim_sha256,
+        served_model_id: &claim.served_model_id,
+        request_id: o.request_id.as_deref(),
+        requested_model: o.requested_model.as_deref(),
+        now_unix: secs(o.now_unix),
+        max_skew_secs,
+        claim_expires_unix: claim.expires_unix().ok().flatten(),
+        claim_revoked_unix: revoked,
+    };
+    let rx = ReceiptExpect {
+        request_body: request.as_deref(),
+        method: o.method.as_deref(),
+        path: o.path.as_deref(),
+        status: o.status,
+        require: o.require_receipt,
+    };
+    let result = tensorseed_verify::receipt::verify_response(&headers, body, &e, &rx);
     let origin = match &o.origin_url {
         Some(u) => Origin::Url(u.clone()),
         None => Origin::File("(provided)".into()),
@@ -325,8 +377,10 @@ pub fn verify_response(
             "claim_sha256": claim.claim_sha256,
             "served_model_id": f.served_model_id,
             "request_id": f.request_id,
-            "timestamp": f.timestamp,
-            "body_sha256": f.body_sha256,
+            "timestamp": f.timestamp(),
+            "body_sha256": f.body_sha256(),
+            "signatures": signature_names(&f),
+            "receipt": receipt_value(&f),
             "seller_wallet": wallet,
             "wallet_kind": wallet_kind,
             "claim_expires_at": claim.expires_at,

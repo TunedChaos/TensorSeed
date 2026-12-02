@@ -66,7 +66,7 @@ export interface VerifyResponseInput {
   claim: Json;
   /** A Headers object, [name, value] pairs, or a plain object. */
   headers: Headers | [string, string][] | Record<string, string>;
-  /** The exact response body bytes (the stream without the SSE trailer). */
+  /** The exact response body bytes (for a stream, every byte received, the closing signature lines included). */
   body: Bytes;
   /** The X-Tensorseed-Request-Id you sent. */
   requestId?: string;
@@ -81,6 +81,31 @@ export interface VerifyResponseInput {
   originUrl?: string;
   /** The URL you sent the request to; it must be under the claim's public_base_url (`url_mismatch` otherwise). */
   responseUrl?: string;
+  /** The exact request body you sent; a usage receipt must name it (`request_mismatch` otherwise). */
+  request?: Bytes;
+  /** The HTTP method you used (`method_mismatch` otherwise). */
+  method?: string;
+  /** The request path the seller's proxy saw, without the query (`path_mismatch` otherwise). */
+  path?: string;
+  /** The HTTP status you received (`status_mismatch` otherwise). */
+  status?: number;
+  /** Fail a response without a valid usage receipt (`receipt_missing`). */
+  requireReceipt?: boolean;
+}
+
+/** A verified usage receipt (ts.response-sig/2). Token counts are null when the body did not report usage. */
+export interface UsageReceipt {
+  schema: "ts.response-sig/2";
+  timestamp: string;
+  method: string;
+  path: string;
+  status: number;
+  request_sha256: string;
+  /** True when request_sha256 was compared with the `request` you passed. */
+  request_checked: boolean;
+  body_sha256: string;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
 }
 
 export type VerifyResponseResult =
@@ -95,6 +120,10 @@ export type VerifyResponseResult =
       request_id: string;
       timestamp: string;
       body_sha256: string;
+      /** The signature forms the response carried and that verified. */
+      signatures: ("ts.response-sig/1" | "ts.response-sig/2")[];
+      /** The verified usage receipt, or null when the response had none. */
+      receipt: UsageReceipt | null;
     }
   | { valid: false; error: string; detail: string };
 

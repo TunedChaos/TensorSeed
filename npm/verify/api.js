@@ -151,9 +151,17 @@ export function makeApi(raw, isReady) {
     revocations,
     originUrl,
     responseUrl,
+    request,
+    method,
+    path,
+    status,
+    requireReceipt,
   }) {
     ready();
-    const o = { now_unix: unix(now) };
+    const o = { now_unix: unix(now), require_receipt: Boolean(requireReceipt) };
+    if (method !== undefined) o.method = method;
+    if (path !== undefined) o.path = path;
+    if (status !== undefined) o.status = status;
     if (requestId !== undefined) o.request_id = requestId;
     if (requestedModel !== undefined) o.requested_model = requestedModel;
     if (maxSkewSecs !== undefined) o.max_skew_secs = maxSkewSecs;
@@ -167,6 +175,7 @@ export function makeApi(raw, isReady) {
         JSON.stringify(headerPairs(headers)),
         bytes(body, "body"),
         JSON.stringify(o),
+        request === undefined || request === null ? undefined : bytes(request, "request"),
       ),
     );
   }
