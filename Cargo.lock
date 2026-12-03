@@ -3696,6 +3696,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tensorseed-attest"
+version = "0.4.0"
+dependencies = [
+ "ed25519-dalek",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha3",
+ "tensorseed-core",
+ "tensorseed-verify",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "tensorseed-catalog"
 version = "0.4.0"
 dependencies = [

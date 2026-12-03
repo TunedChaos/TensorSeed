@@ -1,0 +1,28 @@
+[package]
+name = "tensorseed-attest"
+description = "Attestation plans for Tensorseed serving claims: a neutral record, an encoder interface, and EAS and JSON encoders. Builds data for an external wallet; holds no key and sends nothing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# Not published to crates.io until the encoder trait settles after 0.4.1
+# has seen real use (docs/plans/multi-chain-claims.md, decision 10).
+publish = false
+
+[dependencies]
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha3.workspace = true
+tensorseed-verify = { workspace = true, default-features = false }
+thiserror.workspace = true
+
+[dev-dependencies]
+ed25519-dalek.workspace = true
+tensorseed-core = { workspace = true }
+
+[lints]
+workspace = true

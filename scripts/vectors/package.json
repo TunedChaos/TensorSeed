@@ -7,10 +7,12 @@
   "type": "module",
   "scripts": {
     "eas-schema-uid": "node eas-schema-uid.mjs",
-    "check": "node eas-schema-uid.mjs --check"
+    "check": "node eas-schema-uid.mjs --check && node eas-golden.mjs",
+    "eas-golden": "node eas-golden.mjs"
   },
   "devDependencies": {
     "@ethereum-attestation-service/eas-sdk": "2.10.0",
+    "ethers": "6.17.0",
     "viem": "2.58.8"
   },
   "engines": {

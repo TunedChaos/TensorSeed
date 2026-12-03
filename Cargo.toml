@@ -11,6 +11,7 @@ members = [
     "crates/tensorseed-serve",
     "crates/tensorseed-app",
     "crates/tensorseed-cli",
+    "crates/tensorseed-attest",
 ]
 # Tensorseed Desktop builds on its own (Tauri and webview libraries stay out
 # of CLI, explorer, and release builds).
@@ -35,6 +36,7 @@ tensorseed-torrent = { path = "crates/tensorseed-torrent", version = "0.4.0" }
 tensorseed-fetch = { path = "crates/tensorseed-fetch", version = "0.4.0" }
 tensorseed-serve = { path = "crates/tensorseed-serve", version = "0.4.0" }
 tensorseed-app = { path = "crates/tensorseed-app", version = "0.4.0" }
+tensorseed-attest = { path = "crates/tensorseed-attest", version = "0.4.0" }
 
 anyhow = "1"
 # HTTP serving for `tensorseed serve` (already in the tree through librqbit).

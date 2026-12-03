@@ -11,6 +11,9 @@ importers:
       '@ethereum-attestation-service/eas-sdk':
         specifier: 2.10.0
         version: 2.10.0
+      ethers:
+        specifier: 6.17.0
+        version: 6.17.0
       viem:
         specifier: 2.58.8
         version: 2.58.8
