@@ -5,8 +5,9 @@ Status: **draft for discussion**. Built for 0.3.0: logprob challenges
 5.7) and response signing (`tensorseed response-key`, `claim-serving`,
 `sign-responses`, `serve-inference --sign`, `verify-response`, and
 signature checks in `check-endpoint`, section 5.8). On-chain
-registration (section 4, `attest-serving`), the dispute tools, and the
-evidence bundle are not implemented. Field names, command names, header
+registration (section 4, `attest-serving` and `check-attestation`) is
+built in 0.4.1 (unreleased) for EAS and a generic JSON payload; the dispute
+tools and the evidence bundle are not implemented. Field names, command names, header
 names, and the EAS schema string below are proposals. They are not a
 released schema; the built file formats are versioned `/1` and may
 still change before release.
@@ -404,11 +405,17 @@ rejects the pair if they differ. `refUID` is zero for a bare serving
 claim. A later hardware attestation (section 8) may point at this
 attestation's UID through `refUID`.
 
-The schema UID is assigned at registration time (it depends on the
-schema string, the resolver, and the revocable flag). This draft does
-not invent a UID. The marketplace, or a one-time registration signed by
-an agreed wallet, should register the schema once on Base and publish
-the UID. Tensorseed then embeds that UID as a well-known constant.
+The schema UID depends only on the schema string, the resolver, and the
+revocable flag, so it is known before registration. For the string above,
+with no `expiresAt` field, the zero resolver, and `revocable = true`, it is
+`0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c`
+(computed with two independent libraries; see
+`crates/tensorseed-verify/tests/fixtures/vectors/eas-schema.json`).
+Tensorseed 0.4.1 embeds it as a constant. The schema still has to be
+registered once on each chain it will be used on, by a wallet its owner
+controls; `tensorseed attest-serving --register-schema` prints the
+call data and Tensorseed never sends it. A claim's `expires_at` is carried
+in the attestation's own `expirationTime`, not in a schema field.
 
 How EAS records and revokes attestations is described in
 [How EAS Works](https://github.com/ethereum-attestation-service/eas-docs-site/blob/main/docs/core--concepts/how-eas-works.md):
@@ -1378,13 +1385,14 @@ Tensorseed stays small, offline-verifiable, and token-neutral. It never
 holds a seller or marketplace private key. Response-signing secrets
 stay on the seller's machine.
 
-### 11.1 Tensorseed (proposed commands; most built in 0.3.0)
+### 11.1 Tensorseed (proposed commands; most built in 0.3.0, `attest-serving` in 0.4.1)
 
 | Command | Role |
 |---|---|
 | `tensorseed response-key create\|show` | **Built in 0.3.0** (section 5.8). Create the Ed25519 response key in an owner-only file and print only the public key. |
 | `tensorseed claim-serving <dir\|repo_id>` | **Built in 0.3.0** (section 5.8). After a verified copy exists, write the unsigned `ts.served-weights/1` body (including `response_key`), compute `claim_sha256`, and print the exact EIP-191 message. `--wallet` sets `seller_wallet`. `--sig 0x...` verifies the signature and writes the signed file. `--response-key` names a local public key; Tensorseed can also generate a key pair on the seller's machine and refuse to print or upload the secret. |
-| `tensorseed attest-serving <claim.json>` | Check the claim, then print EAS calldata for Base (contract `0x4200...0021`, encoded `attest` data, and a human summary). `--broadcast` is out of scope; an external wallet or the marketplace submits the transaction. |
+| `tensorseed attest-serving <claim.json>` | **Built in 0.4.1** (unreleased). Check the claim offline, then print a `ts.attestation-plan/1`: for `eas:base` and `eas:base-sepolia` the EAS `attest` call data (contract `0x4200...0021`) and a human decode of every field, and for `json` the hashed record. `--revoke` and `--register-schema` print those plans. There is no broadcast; an external wallet submits the transaction. See [INTEGRATE-A-MARKETPLACE.md](../INTEGRATE-A-MARKETPLACE.md#49-on-chain-attestations-041-optional). |
+| `tensorseed check-attestation <claim.json>` | **Built in 0.4.1** (unreleased). Offline: compare a saved copy of an on-chain attestation with the claim. |
 | `tensorseed reference-logprobs <dir>` | **Built in 0.3.0** (section 5.7). From a verified local copy, generate `ts.reference-logprobs/1` for that entrypoint: the secret (or later revealed) challenge expectations. Prints `set_hash` so a marketplace can commit to the set without publishing the prompts yet. |
 | `tensorseed reference-answers <dir>` | Generate the longer `ts.reference-answers/1` file used for disputes and calibration, also offline and amortized. |
 | `tensorseed check-endpoint` | **Built in 0.3.0** for logprob challenges (section 5.7) with signed response checks (section 5.8); the dispute mode and evidence bundles are not built. Default: verify signed responses and run logprob challenges against a claim and a `ts.reference-logprobs/1` file (or a revealed set). A flag runs the full-generation dispute mode instead. Writes an optional `ts.challenge-evidence/1` bundle. No stake is moved. |

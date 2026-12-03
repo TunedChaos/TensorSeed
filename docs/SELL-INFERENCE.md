@@ -655,6 +655,44 @@ pnpm add @tensorseed/verify
 See [INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#56-verify-in-javascript)
 for a usage example.
 
+### Publish an attestation (optional, 0.4.1)
+
+A signed claim is enough to list. If you also want a public, timestamped
+statement from your wallet that the claim exists, which you can withdraw
+later, Tensorseed can build the data for it. This is optional, a buyer or
+marketplace can check your claim without it, and it does not prove which
+weights you run; it is your own statement, like the claim.
+
+You need a claim that names a `seller_wallet` and a `--public-url`, and,
+for the `eas` targets, a bare `0x` wallet (a `solana:` wallet can use the
+`json` target). Tensorseed holds no key and sends nothing: it prints the
+data, and you send it from your own wallet.
+
+```sh
+tensorseed attest-serving --list-targets
+tensorseed attest-serving served-weights.json \
+  --target eas:base-sepolia --out plan.json
+```
+
+Read the decoded fields in the output, then send the transaction to the
+printed address from the wallet named in `send from`, with value 0 and the
+printed call data. Try the test network target first. Keep the attestation
+UID the explorer shows. To check what you published, save the attestation as
+JSON and run:
+
+```sh
+tensorseed check-attestation served-weights.json \
+  --target eas:base-sepolia --attestation attestation.json
+```
+
+When you stop serving or replace the claim, revoke both: `revoke-claim`
+withdraws the claim, and `tensorseed attest-serving served-weights.json
+--target eas:base-sepolia --revoke <uid>` prints the revocation to send from
+the same wallet. A revoked attestation cannot be restored; make a new claim
+and a new attestation to serve again. The full description, the copy format,
+and what marketplaces check are in
+[INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#49-on-chain-attestations-041-optional).
+
 ## 7. License duties when you sell access
 
 Serving a model commercially usually keeps obligations even when the mark

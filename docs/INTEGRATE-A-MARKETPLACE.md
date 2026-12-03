@@ -6,17 +6,18 @@
 This guide is for the other side of
 [SELL-INFERENCE.md](SELL-INFERENCE.md): an inference marketplace, a
 router, or an API gateway that lists sellers and wants to check what they
-claim to serve. It covers what ships in Tensorseed 0.4.0. Features that
-landed in 0.3.1 are marked **0.3.1** (`check-claim`, the calibrated
-`check-endpoint` set decision, claim expiry and revocation, the
-verify-only `tensorseed-verify` crate, and the `@tensorseed/verify` npm
-package). Install `@tensorseed/verify` from npm (see
+claim to serve. It covers what ships in Tensorseed 0.4.1 (unreleased).
+Features that landed in 0.4.1 are marked **0.4.1** (on-chain
+attestations). Features that landed in 0.3.1 are marked **0.3.1**
+(`check-claim`, the calibrated `check-endpoint` set decision, claim expiry
+and revocation, the verify-only `tensorseed-verify` crate, and the
+`@tensorseed/verify` npm package). Install `@tensorseed/verify` from npm (see
 [5.6](#56-verify-in-javascript)).
 Every command, field, header, and path below was checked against the
 code, and the example outputs come from real runs against the official
 catalog and a llama.cpp seller behind `serve-inference --sign`. Formats
 are versioned `/1` and may still change before 1.0. Ideas that are not
-built yet are listed under [Planned](#13-planned-not-in-040).
+built yet are listed under [Planned](#13-planned-not-in-041).
 
 Tensorseed has no marketplace code, holds no wallet keys, and has no
 dependency on any payment rail. You keep listings, routing, billing,
@@ -40,7 +41,8 @@ Contents:
 10. [Security notes](#10-security-notes)
 11. [Integration checklist](#11-integration-checklist)
 12. [Reference: exit codes and limits](#12-reference-exit-codes-and-limits)
-13. [Planned (not in 0.4.0)](#13-planned-not-in-040)
+13. [Planned (not in 0.4.1)](#13-planned-not-in-041)
+14. [Appendix: writing an encoder](#appendix-writing-an-encoder)
 
 ## 1. What you can verify, and what you cannot
 
@@ -949,6 +951,10 @@ listed base URL. The rest are yours:
   when this serving period began. **0.3.1** adds both
   ([4.8](#48-expiry-and-revocation)); decide whether you require
   `expires_at` for new listings.
+- **0.4.1:** a seller may also have an on-chain attestation
+  ([4.9](#49-on-chain-attestations-041-optional)). It is optional extra
+  evidence; if you look at one, run `check-attestation` and treat either
+  kind of revocation as revoked.
 
 ### 4.7 License marks a marketplace should act on
 
@@ -1055,6 +1061,170 @@ under that claim as unattributable in disputes; require `expires_at` for
 new listings once your sellers run 0.3.1 (`check-claim
 --require-expiry`). A list holds at most 10,000 entries; the CLI and the
 npm package read at most 4 MiB.
+
+### 4.9 On-chain attestations (0.4.1, optional)
+
+A seller may publish a compact, public, revocable record that a claim
+exists, on a chain you already read. It adds a timestamped statement
+that only the `seller_wallet` could send, and it can be withdrawn. It is
+**optional evidence**: a claim is checked, listed, and trusted without
+one, no chain is needed to run `check-claim`, and nothing in Tensorseed
+depends on a payment rail or a token. Tensorseed builds the data for the
+seller's wallet to send and checks a saved copy of the result. It holds no
+key, reads no key file, sends nothing, and needs no network for either
+step.
+
+| Command | What it does |
+|---|---|
+| `tensorseed attest-serving <claim.json> --target <t> [--out plan.json]` | Checks the claim offline (the `check-claim` document, expiry, and revocation checks; a failing claim gets no plan), derives the record, and prints a `ts.attestation-plan/1` |
+| `tensorseed attest-serving --list-targets` | The encoders and the wallet kinds each accepts |
+| `tensorseed attest-serving <claim.json> --target <t> --revoke <uid>` | The plan to revoke an attestation the seller made (allowed for an expired or revoked claim) |
+| `tensorseed attest-serving --target <t> --register-schema` | The one-time schema registration, for a deployment that does not have the Tensorseed schema yet |
+| `tensorseed check-attestation <claim.json> --target <t> --attestation <copy.json>` | Offline: compares a saved copy of an attestation with the claim |
+
+**The record.** A claim becomes a neutral `ts.serving-record/1`, derived
+by code and never typed by hand. `record_sha256` is the SHA-256 of its
+canonical JSON without that field (the same rules as
+[4.3](#43-the-canonical-hash-claim_sha256)).
+
+| Field | From the claim |
+|---|---|
+| `claim_sha256` | `claim_sha256` |
+| `catalog`, `manifest_sha256` | `catalog.name`, `catalog.manifest_sha256` |
+| `repo`, `revision` | the same fields |
+| `served_model_id`, `public_base_url` | the same fields; a claim without `public_base_url` is refused |
+| `runtime` | `llama-cpp` or `vllm` |
+| `entrypoint` | `gguf:<file>` or `directory` |
+| `response_pubkey` | `response_key.pubkey` |
+| `started_at`, `expires_at` | Unix seconds; `expires_at` is `0` when the claim has none |
+| `attester` | `seller_wallet`, in its canonical form |
+| `record_sha256` | as above |
+
+Text fields are at most 1024 bytes each, so a record fits in a transaction.
+The full claim stays off chain: fetch it from the well-known path and check
+it against `claim_sha256`.
+
+**Targets.** `eas:base` and `eas:base-sepolia` use the documented
+deployments of the Ethereum Attestation Service on Base and its public test
+network (the test network is where to try a plan first). The bare `eas`
+target works for any deployment the seller has confirmed, and only with
+`--chain-id`, `--eas`, and `--schema-registry`; there is no default for any
+other chain. The `json` target prints the record as canonical JSON for chains
+and services where the sender wraps the data with their own tooling. It is the
+only non-EVM path, and it encodes nothing chain specific.
+
+**The EAS schema is frozen.** Exact characters:
+
+```
+bytes32 claimSha256,string catalog,string repo,string revision,string servedModelId,string publicBaseUrl,string runtime,string entrypoint,bytes32 responsePubkey,uint64 startedAt
+```
+
+with the zero resolver and `revocable = true`. Its UID is the keccak256 of
+the packed string, resolver, and flag, so it is known before anything is
+registered:
+`0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c`.
+There is no expiry field in the schema: a claim's `expires_at` is the
+attestation's own `expirationTime` (`0` for none), so adding a field never
+changes the UID. Only a bare EVM `seller_wallet` can attest with EAS,
+because the sender of the transaction is the attester; a tagged wallet is
+refused with the allowed kinds named.
+
+A plan, from a real run against the frozen example claim:
+
+```sh
+tensorseed attest-serving claim.json --target eas:base-sepolia --out plan.json
+```
+
+```text
+plan       eas:base-sepolia (attest)
+chain      base-sepolia (id 84532)
+send from  0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
+send to    0x4200000000000000000000000000000000000021
+value      0
+calldata   0xf17325e7...   (the full call data is printed; shortened here)
+schema uid 0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c
+record     1046c035ab638d4b760b194c02d92a165d155209c04c471f23df64acec305559
+claim      f7eef4ec050b395b81570854d43b71063ce0bdd974b2c01bfcf2ebcb13744b39
+```
+
+followed by every decoded field, the things to know before sending, and the
+steps for the wallet owner. The plan is data, never a transaction: the
+seller reads the decoded fields, then sends the call data from the
+`seller_wallet` in their own wallet.
+
+**What `check-attestation` checks.** The claim first (hash, fields, expiry,
+wallet signature, and revocation lists you pass with `--revocations`), then
+the attestation copy: it exists (an empty record means the UID does not),
+uses the frozen schema, was sent by the claim's `seller_wallet`, carries
+data that equals what the claim gives in all ten fields, has an
+`expirationTime` equal to the claim's `expires_at` (or `0`), is revocable,
+has the zero recipient and the zero `refUID`, is not revoked, and is not
+expired. A claim revocation **or** an on-chain revocation each make the
+claim revoked. When you pass several `--attestation` files, the one that
+names the claim is checked, and any other live attestation for the same
+endpoint and model id with a different `claim_sha256` is a warning (a seller
+should revoke the older one).
+
+The copy is a JSON object saved from an explorer or a read-only call to the
+EAS `getAttestation` function. Names follow the EAS contracts (`uid`,
+`schema`, `attester`, `recipient`, `refUID`, `revocable`, `time`,
+`expirationTime`, `revocationTime`, `data`); `id`, `schemaId`, and `revoked`
+are read too, numbers may be JSON numbers or decimal strings, and an
+explorer's `{"data": {"getAttestation": {...}}}` wrapper is unwrapped. A
+missing or malformed field is an error (exit 2), never a pass.
+
+```sh
+tensorseed check-attestation claim.json --target eas:base-sepolia --attestation copy.json
+```
+
+```text
+claim        claim.json
+  sha256     f7eef4ec050b395b81570854d43b71063ce0bdd974b2c01bfcf2ebcb13744b39
+  record     1046c035ab638d4b760b194c02d92a165d155209c04c471f23df64acec305559
+  target     eas:base-sepolia
+
+  ok   claim_sha256     f7eef4ec...13744b39 is the SHA-256 of the canonical JSON without claim_sha256, sig, and signed
+  ok   claim_fields     schema, response key, model id, wallet, and expires_at formats are valid
+  warn expiry           no expires_at; the claim stays valid until it is revoked or replaced
+  warn wallet_signature not signed; 0xf39f...2266 is only plain data until the wallet signs
+  skip revocation       revocation lists were not read; pass --revocations to check the seller's list or your marketplace's
+  ok   record           derived 1046c035...305559 from the claim
+  ok   attestation      0x1111...1111, made at Unix time 1796290000
+  ok   schema           0x5759...c98c, the frozen Tensorseed schema
+  ok   attester         0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266 is the claim's seller_wallet
+  ok   data             all ten schema fields equal what the claim gives
+  ok   expiration_time  0, and the claim does not expire
+  ok   revocable        true
+  ok   recipient        zero, as Tensorseed writes it
+  ok   ref_uid          zero, as Tensorseed writes it
+  ok   revocation       not revoked on chain in this copy
+  ok   expired          not expired
+
+result: pass; the attestation vouches for this claim
+```
+
+(Long hashes shortened with `...`; the tool prints them in full.) Exit
+status is 0 for pass, 1 for fail, and 2 for inconclusive (a revocation list
+could not be read in full) or an error.
+
+**What a marketplace may and must not infer.**
+
+- It may treat a passing attestation as a public, timestamped statement by
+  the `seller_wallet` that this claim exists, which the wallet can withdraw.
+  It is a reasonable tie between a listing and a wallet you can see on
+  chain.
+- It must not read it as a stronger tier than "Wallet bound"
+  ([section 7](#7-suggested-trust-tiers)). An attestation is a statement by
+  the seller, like the claim itself. It does not show which weights are
+  running, and a seller can attest a claim and then serve something else.
+- It must treat a revoked or expired attestation as inactive at once, and
+  re-check on your usual schedule. Chain details such as finality, reorgs,
+  and indexer lag are yours to handle; Tensorseed reports only what is in
+  the copy you give it.
+- It must not require an attestation to list a seller unless its own terms
+  say so. Claims without one stay valid.
+- There is nothing secret or personal in a record: it holds the same facts
+  as the public claim and nothing about buyers.
 
 ## 5. Verify signed responses
 
@@ -2195,7 +2365,7 @@ tier includes the ones above it.
 | Listed | Base URL, model id, `/v1/models` healthy | Nothing beyond your usual terms |
 | Claimed | A `ts.served-weights/1` claim at the well-known path that passes `check-claim` (0.3.1) or loads in Tensorseed and matches a catalog you trust ([4.5](#45-match-the-claim-to-a-catalog-you-trust)), and passes the listing checks ([4.6](#46-listing-checks)) | The seller states which exact files it serves, and the files exist in a signed catalog |
 | Signed | Claimed, plus responses verify against the claim's response key, ideally on every proxied call | Answers came from the holder of that key and were not changed on the way |
-| Wallet bound | Signed, plus a valid `sig` from a `seller_wallet` (any kind, [4.4](#44-the-wallet-signature)) you link to the seller account | The statement is tied to a wallet the seller controls |
+| Wallet bound | Signed, plus a valid `sig` from a `seller_wallet` (any kind, [4.4](#44-the-wallet-signature)) you link to the seller account. A passing on-chain attestation by that wallet ([4.9](#49-on-chain-attestations-041-optional), 0.4.1) is the same strength, and shows the wallet publicly | The statement is tied to a wallet the seller controls |
 | Receipted (0.4.0, optional) | Signed, plus a valid `ts.response-sig/2` receipt on every proxied call, checked against the request you sent (`--require-receipt`, `requireReceipt`) | Each answer is tied to the exact request, path, and status, with usage the seller signed; the counts are the seller's statement |
 | Spot checked | Signed, plus regular `check-endpoint` runs with secret sets and calibrated tolerances that keep passing | The endpoint behaves like the claimed file on your prompts, within your tolerances |
 
@@ -2205,7 +2375,7 @@ today says nothing about tomorrow, so downgrade on stale evidence.
 
 None of these tiers proves that every answer came from the claimed
 weights. That needs hardware attestation, which 0.4.0 does not have
-([section 13](#13-planned-not-in-040)).
+([section 13](#13-planned-not-in-041)).
 
 ## 8. Health checks, `/v1/models`, and upstream keys
 
@@ -2317,6 +2487,10 @@ weights. That needs hardware attestation, which 0.4.0 does not have
    `set_hash`, and run sampled `check-endpoint` runs at random times.
    Act on the set decision across runs, not on one challenge.
 8. Label listings with the evidence you hold and its date.
+9. Optional (0.4.1): if a seller publishes an attestation, save a copy and
+   run `tensorseed check-attestation` against the claim
+   ([4.9](#49-on-chain-attestations-041-optional)). Do not require one
+   unless your terms say so.
 
 ## 12. Reference: exit codes and limits
 
@@ -2325,6 +2499,8 @@ weights. That needs hardware attestation, which 0.4.0 does not have
 | `verify-response` | valid | invalid or unsigned, or no receipt with `--require-receipt` | error (for example the claim does not verify) |
 | `check-endpoint` | pass | fail | inconclusive, unsupported, or an error that prevents a verdict |
 | `check-claim` (0.3.1) | every check passed (warnings allowed) | any check failed | the claim, the catalog, or the seller's revocation list could not be read (`inconclusive`), or a `--revocations` list could not be read |
+| `check-attestation` (0.4.1) | every check passed (warnings allowed) | any check failed | a revocation list could not be read in full (`inconclusive`), or an error (an unreadable or malformed file, an unknown target) |
+| `attest-serving` (0.4.1) | plan printed | the claim failed its checks (no plan) | error (bad option, unreadable file, a claim that cannot be attested, an existing `--out` file) |
 | `calibrate-reference` (0.3.1) | calibrated copy written | error | |
 | `revoke-claim` (0.3.1) | revocation written (or message printed) | error | |
 
@@ -2343,16 +2519,21 @@ weights. That needs hardware attestation, which 0.4.0 does not have
 | Claim lifetime (`--expires-in`) | 1 hour to 400 days (0.3.1) |
 | Follow list | 1 MiB, at most 1000 catalogs (0.3.1) |
 | `seller_wallet` | 128 bytes; a `solana:` address decodes to exactly 32 bytes (0.4.0) |
+| Attestation record text fields | 1024 bytes each (0.4.1) |
+| Claim or attestation copy read by `attest-serving` and `check-attestation` | 4 MiB, files only (0.4.1) |
 | Wallet signature input | 256 bytes; `solana:` signatures as 128 hex, padded base64, or base58, stored as 128 lowercase hex (0.4.0) |
 
-## 13. Planned (not in 0.4.0)
+## 13. Planned (not in 0.4.1)
 
-Not in 0.4.0. Design notes are in
+Not in 0.4.1. Design notes are in
 [verified-serving.md](plans/verified-serving.md); none of this has a
 release date.
 
-- **On-chain serving attestations** (`attest-serving`, EAS) and stake,
-  so a claim can be tied to a bonded identity.
+- **Stake and bonded identities**, so a claim can be tied to more than a
+  wallet's statement. (On-chain serving attestations shipped in 0.4.1,
+  [4.9](#49-on-chain-attestations-041-optional).)
+- **`check-attestation --rpc`**: fetch the attestation with a read-only
+  call instead of a saved copy.
 - **Evidence bundles and dispute tooling** (`ts.challenge-evidence/1`
   and a full generation dispute mode for `check-endpoint`).
 - **Tolerance data from GPUs and vLLM.** The 0.3.1 calibration numbers
@@ -2364,3 +2545,45 @@ release date.
   store results; schedule it with your health checks.
 - **Hardware attestation** (confidential computing) to show which
   weights produced each answer.
+
+## Appendix: writing an encoder
+
+`attest-serving` and `check-attestation` talk to encoders through one
+interface in the `tensorseed-attest` crate (a workspace member, not yet
+published to crates.io; the trait is expected to settle after 0.4.1 has seen
+real use). An encoder turns a `ts.serving-record/1` into data a wallet
+sends, and reads back a copy of what was sent. It never signs and never
+sends.
+
+```rust
+pub trait AttestationEncoder {
+    fn id(&self) -> &'static str;                       // "eas"
+    fn attester_kinds(&self) -> &'static [WalletKind];  // who may attest
+    fn plan(&self, rec: &ServingRecord, opts: &EncodeOptions) -> Result<AttestationPlan>;
+    fn revoke_plan(&self, uid: &str, opts: &EncodeOptions) -> Result<AttestationPlan>;
+    fn registration_plan(&self, opts: &EncodeOptions) -> Result<AttestationPlan>; // default: error
+    fn check(&self, rec: &ServingRecord, onchain: &[u8], now_unix: i64) -> Result<Vec<Check>>;
+    fn summarize(&self, onchain: &[u8], now_unix: i64) -> Result<AttestationSummary>; // default: error
+}
+```
+
+`check` returns one named check per thing it looked at, and any `fail`
+means the copy does not vouch for the claim. `summarize` is what lets
+`check-attestation` find a second live attestation for one endpoint; leave
+the default if the copies carry no liveness.
+
+Rules for a new encoder:
+
+- Add it only when a real integrator asks, with their schema or program as
+  the target. Tensorseed ships the payload and the checks, not a transaction
+  builder for every chain.
+- Declare which wallet kinds may attest and refuse the others, naming the
+  allowed kinds.
+- Map `expires_at` to the target's own expiry if it has one; `0` means none.
+- Add one row to the target list in `tensorseed_attest::targets` and one
+  match arm in `encoder_for`.
+- Ship golden vectors computed by an independent library (see
+  `scripts/vectors/eas-golden.mjs` for the pattern), and a test that tampers
+  with every field.
+- Add no dependency that can sign, reach a network, or read a key. A test
+  in `tensorseed-attest` fails if one appears.

@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.4.1 (unreleased)
+
+0.4.1 adds optional on-chain attestations for serving claims: a command
+that builds the data for the seller's wallet to send, and a command that
+checks a saved copy of the result. Nothing about claims, receipts, or
+signatures changes.
+
+**Compatibility first.**
+
+- No existing format changes. Claims, `claim_sha256`, response signatures,
+  receipts, and revocation lists are exactly as in 0.4.0, and 0.4.0
+  verifiers read everything 0.4.1 writes. The new formats
+  (`ts.serving-record/1`, `ts.attestation-plan/1`, and
+  `ts.attestation-check/1`) are new, so nothing older reads or rejects
+  them.
+- An attestation is optional. A claim is listed, checked, and trusted
+  without one, and no chain is needed for `check-claim`.
+- `tensorseed-verify` and the WebAssembly bundle gain no chain or ABI
+  dependency, and `@tensorseed/verify` is unchanged.
+
+### Added
+
+- `tensorseed attest-serving <claim.json> --target <target>`: checks the
+  claim offline (the `check-claim` document, expiry, and revocation checks;
+  a claim that fails them gets no plan), derives a `ts.serving-record/1`,
+  and prints or writes (`--out`, never overwriting) a
+  `ts.attestation-plan/1`: the exact call data, a readable decode of every
+  field, and plain steps for the wallet owner. The sender is the claim's
+  `seller_wallet`. Tensorseed holds no key, reads no key file, sends
+  nothing, and needs no token. `--list-targets` shows the encoders,
+  `--revoke <uid>` prints the revocation plan (also for an expired or
+  revoked claim), and `--register-schema` prints the one-time schema
+  registration.
+- `tensorseed check-attestation <claim.json> --target <target>
+  --attestation <copy.json>`: compares a saved copy of an attestation with
+  the claim, offline. The attester must be the claim's `seller_wallet`; all
+  ten schema fields, the expiration time, revocable, the zero recipient,
+  and the zero reference must match; and it must exist, not be revoked, and
+  not be expired. A claim revocation (`--revocations`) or an on-chain one
+  each count as revoked, and a second live attestation for the same
+  endpoint and model id with a different claim is a warning. Exit status is
+  0 pass, 1 fail, 2 inconclusive or error.
+- The `eas` target for the Ethereum Attestation Service, with the schema
+  frozen (no expiry field: a claim's `expires_at` is the attestation's
+  `expirationTime`, and none means `0`), the zero resolver, and
+  `revocable = true`. Its UID,
+  `0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c`,
+  is embedded. `eas:base` and `eas:base-sepolia` use the documented
+  deployments; any other deployment needs `--chain-id`, `--eas`, and
+  `--schema-registry`, and there is no default for any other chain. Only a
+  bare `0x` wallet can attest with EAS; a tagged wallet is refused with the
+  allowed kinds named.
+- The `json` target: the record as canonical JSON with its SHA-256, for
+  chains and services where the sender wraps the data with their own
+  tooling. It is the only non-EVM path, and it accepts every wallet kind.
+- The `tensorseed-attest` crate (a workspace member, not published to
+  crates.io yet): the `AttestationEncoder` trait, the plan and check types,
+  and the two encoders, with no signing, wallet, or network dependency (a
+  test keeps it that way). `tensorseed_verify::serving_record` has the
+  record.
+- Golden vectors for the EAS call data and attestation data, computed
+  with the EAS SDK, viem, and ethers by `scripts/vectors/eas-golden.mjs`
+  and compared byte for byte by the Rust tests, plus a pinned hash for the
+  `json` payload.
+
+### Documentation
+
+- A section on attestations in the marketplace guide (what to check, what
+  not to infer, the copy format, exit codes, limits) and an appendix on
+  writing an encoder; an optional "Publish an attestation" step in the
+  seller guide.
+
 ## 0.4.0 (2026-12-03)
 
 0.4.0 adds tagged seller wallets and signed usage receipts, makes response
