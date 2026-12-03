@@ -330,6 +330,52 @@ fn gate_passes_a_good_claim_and_stops_expired_or_revoked_ones() {
     );
 }
 
+#[test]
+fn gate_refuses_an_unsigned_claim_and_names_the_sign_command() {
+    let r = gate_claim(&frozen("evm-wallet-unsigned"), &no_lists(), NOW);
+    let sig = r.iter().find(|c| c.name == "wallet_signature").unwrap();
+    assert_eq!(sig.status, Status::Fail, "{sig:?}");
+    assert!(
+        sig.detail.contains("claim-serving") && sig.detail.contains("--sig"),
+        "{sig:?}"
+    );
+    assert!(r.iter().any(|c| c.status == Status::Fail));
+    // The same refusal applies when checking an otherwise good copy.
+    let rec = ServingRecord::from_claim(&frozen("evm-wallet-unsigned")).unwrap();
+    let copy = copy_of(&rec);
+    let bytes = vec![serde_json::to_vec(&copy).unwrap()];
+    let rep = check_attestation(
+        &EasEncoder,
+        "eas:base",
+        &frozen("evm-wallet-unsigned"),
+        &no_lists(),
+        &bytes,
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(rep.verdict, Verdict::Fail);
+    assert!(
+        rep.checks.iter().any(|c| c.name == "wallet_signature"
+            && c.status == Status::Fail
+            && c.detail.contains("claim-serving")),
+        "{:?}",
+        rep.checks
+    );
+    // The json target is no exception.
+    let (json, _) = encoder_for("json").unwrap();
+    let payload = rec.canonical_json().unwrap();
+    let rep = check_attestation(
+        json.as_ref(),
+        "json",
+        &frozen("evm-wallet-unsigned"),
+        &no_lists(),
+        &[payload],
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(rep.verdict, Verdict::Fail);
+}
+
 // ---------------------------------------------------------------------------
 // check-attestation: round trip and tampering.
 // ---------------------------------------------------------------------------
@@ -370,7 +416,16 @@ fn plan_then_decode_then_check_equals_the_claim() {
     for (name, c) in cases() {
         let r = rec(&c);
         let rep = run(&c, &[copy_of(&r)], NOW);
-        assert_eq!(rep.verdict, Verdict::Pass, "{name}: {:?}", rep.checks);
+        if c.sig.is_some() {
+            assert_eq!(rep.verdict, Verdict::Pass, "{name}: {:?}", rep.checks);
+        } else {
+            assert_eq!(rep.verdict, Verdict::Fail, "{name}: {:?}", rep.checks);
+            assert!(
+                failed(&rep).contains(&"wallet_signature"),
+                "{name}: {:?}",
+                rep.checks
+            );
+        }
         assert_eq!(rep.record_sha256.as_deref(), Some(r.record_sha256.as_str()));
     }
 }
@@ -528,7 +583,7 @@ fn an_expired_attestation_or_claim_fails() {
 
 #[test]
 fn malformed_copies_are_errors_not_passes() {
-    let c = frozen("evm-wallet-unsigned");
+    let c = frozen("evm-wallet-signed-expiring");
     let r = rec(&c);
     let good = copy_of(&r);
     for k in [
@@ -563,8 +618,8 @@ fn run_fails_somewhere(c: &ServedClaim, v: &Value) -> bool {
 
 #[test]
 fn the_copy_that_names_the_claim_is_the_one_checked_and_conflicts_warn() {
-    let a = frozen("evm-wallet-unsigned");
-    let b = frozen("evm-wallet-signed-expiring"); // same endpoint and model id
+    let a = frozen("evm-wallet-signed-expiring");
+    let b = frozen("evm-wallet-unsigned"); // same endpoint and model id
     let (ra, rb) = (rec(&a), rec(&b));
     assert_eq!(ra.public_base_url, rb.public_base_url);
     assert_eq!(ra.served_model_id, rb.served_model_id);
@@ -588,7 +643,7 @@ fn the_copy_that_names_the_claim_is_the_one_checked_and_conflicts_warn() {
 
 #[test]
 fn explorer_style_copies_are_read() {
-    let c = frozen("evm-wallet-unsigned");
+    let c = frozen("evm-wallet-signed-expiring");
     let r = rec(&c);
     let mut v = copy_of(&r);
     let o = v.as_object_mut().unwrap();

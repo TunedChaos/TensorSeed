@@ -663,10 +663,13 @@ later, Tensorseed can build the data for it. This is optional, a buyer or
 marketplace can check your claim without it, and it does not prove which
 weights you run; it is your own statement, like the claim.
 
-You need a claim that names a `seller_wallet` and a `--public-url`, and,
-for the `eas` targets, a bare `0x` wallet (a `solana:` wallet can use the
-`json` target). Tensorseed holds no key and sends nothing: it prints the
-data, and you send it from your own wallet.
+You need a claim that names a `seller_wallet` and a `--public-url`, and
+that the wallet has signed (the same `claim-serving --sig` step as in
+[Sign responses](#sign-responses) above).
+An unsigned claim is refused, with that command printed. For the `eas`
+targets the wallet must be a bare `0x` form (a `solana:` wallet can use
+the `json` target). Tensorseed holds no key and sends nothing: it prints
+the data, and you send it from your own wallet.
 
 ```sh
 tensorseed attest-serving --list-targets

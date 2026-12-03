@@ -56,16 +56,29 @@ pub struct AttestationReport {
 /// The claim side of planning and checking: the claim's own hash, fields,
 /// expiry, and wallet signature, and its revocation status. Offline.
 ///
-/// A claim that passes may still be unsigned (a warning) or have a
-/// revocation list that was not read (`skip` or `warn`); callers decide
-/// what to do with those.
+/// A claim that is not signed by its `seller_wallet` fails, with the
+/// `claim-serving --sig` command named so the seller can sign it. A
+/// revocation list that was not read is still a `skip` or `warn`.
 #[must_use]
 pub fn gate_claim(c: &ServedClaim, rev: &RevocationInput, now_unix: i64) -> Vec<Check> {
     let opts = ClaimCheckOptions {
         now_unix,
+        require_wallet_sig: true,
         ..ClaimCheckOptions::default()
     };
     let mut out = check_document(c, &opts);
+    for k in &mut out {
+        if k.name == "wallet_signature"
+            && k.status == Status::Fail
+            && k.detail.starts_with("not signed")
+        {
+            k.detail = if c.seller_wallet.is_some() {
+                "the claim is not signed by its seller_wallet; sign it with `tensorseed claim-serving <claim.json> --sig <signature>` (that command prints the message to sign)".into()
+            } else {
+                "the claim has no seller_wallet and is not signed; write it with --wallet and sign it with `tensorseed claim-serving <claim.json> --sig <signature>`".into()
+            };
+        }
+    }
     out.push(check_revocation(c, rev, &opts));
     out
 }
@@ -76,8 +89,9 @@ fn norm_url(s: &str) -> String {
 
 /// Check one or more attestation copies against `claim`.
 ///
-/// The claim must pass its own checks and not be revoked by any list in
-/// `rev`. The record derived from it must match the attestation that names
+/// The claim must pass its own checks, including a wallet signature, and
+/// not be revoked by any list in `rev`. The record derived from it must
+/// match the attestation that names
 /// its `claim_sha256`; the encoder checks that attestation field by field.
 /// A claim revocation or an on-chain revocation each make the claim
 /// revoked. With more than one copy, any other live attestation for the

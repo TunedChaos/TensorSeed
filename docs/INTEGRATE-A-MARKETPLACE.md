@@ -1076,11 +1076,11 @@ step.
 
 | Command | What it does |
 |---|---|
-| `tensorseed attest-serving <claim.json> --target <t> [--out plan.json]` | Checks the claim offline (the `check-claim` document, expiry, and revocation checks; a failing claim gets no plan), derives the record, and prints a `ts.attestation-plan/1` |
+| `tensorseed attest-serving <claim.json> --target <t> [--out plan.json]` | Checks the claim offline (the `check-claim` document, expiry, revocation, and a required wallet signature; a failing or unsigned claim gets no plan, and the error names `claim-serving --sig`), derives the record, and prints a `ts.attestation-plan/1` |
 | `tensorseed attest-serving --list-targets` | The encoders and the wallet kinds each accepts |
 | `tensorseed attest-serving <claim.json> --target <t> --revoke <uid>` | The plan to revoke an attestation the seller made (allowed for an expired or revoked claim) |
 | `tensorseed attest-serving --target <t> --register-schema` | The one-time schema registration, for a deployment that does not have the Tensorseed schema yet |
-| `tensorseed check-attestation <claim.json> --target <t> --attestation <copy.json>` | Offline: compares a saved copy of an attestation with the claim |
+| `tensorseed check-attestation <claim.json> --target <t> --attestation <copy.json>` | Offline: compares a saved copy of an attestation with the claim. The claim must be signed by its `seller_wallet` |
 
 **The record.** A claim becomes a neutral `ts.serving-record/1`, derived
 by code and never typed by hand. `record_sha256` is the SHA-256 of its
@@ -1152,9 +1152,14 @@ steps for the wallet owner. The plan is data, never a transaction: the
 seller reads the decoded fields, then sends the call data from the
 `seller_wallet` in their own wallet.
 
+An unsigned claim is refused on every target (exit 1), with the command to
+sign it: `tensorseed claim-serving <claim.json> --sig <signature>` (that
+command prints the message to sign). The same rule applies to
+`check-attestation`.
+
 **What `check-attestation` checks.** The claim first (hash, fields, expiry,
-wallet signature, and revocation lists you pass with `--revocations`), then
-the attestation copy: it exists (an empty record means the UID does not),
+a required wallet signature, and revocation lists you pass with
+`--revocations`), then the attestation copy: it exists (an empty record means the UID does not),
 uses the frozen schema, was sent by the claim's `seller_wallet`, carries
 data that equals what the claim gives in all ten fields, has an
 `expirationTime` equal to the claim's `expires_at` (or `0`), is revocable,
@@ -1186,7 +1191,7 @@ claim        claim.json
   ok   claim_sha256     f7eef4ec...13744b39 is the SHA-256 of the canonical JSON without claim_sha256, sig, and signed
   ok   claim_fields     schema, response key, model id, wallet, and expires_at formats are valid
   warn expiry           no expires_at; the claim stays valid until it is revoked or replaced
-  warn wallet_signature not signed; 0xf39f...2266 is only plain data until the wallet signs
+  ok   wallet_signature EIP-191 signature over claim_sha256 recovers to 0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266
   skip revocation       revocation lists were not read; pass --revocations to check the seller's list or your marketplace's
   ok   record           derived 1046c035...305559 from the claim
   ok   attestation      0x1111...1111, made at Unix time 1796290000

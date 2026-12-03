@@ -23,9 +23,12 @@ signatures changes.
 ### Added
 
 - `tensorseed attest-serving <claim.json> --target <target>`: checks the
-  claim offline (the `check-claim` document, expiry, and revocation checks;
-  a claim that fails them gets no plan), derives a `ts.serving-record/1`,
-  and prints or writes (`--out`, never overwriting) a
+  claim offline (the `check-claim` document, expiry, revocation, and a
+  required wallet signature; an unsigned claim is refused, with the
+  `tensorseed claim-serving <claim.json> --sig <signature>` command to
+  sign it). A claim that fails those checks gets no plan. Then it derives
+  a `ts.serving-record/1`, and prints or writes (`--out`, never
+  overwriting) a
   `ts.attestation-plan/1`: the exact call data, a readable decode of every
   field, and plain steps for the wallet owner. The sender is the claim's
   `seller_wallet`. Tensorseed holds no key, reads no key file, sends
@@ -35,8 +38,10 @@ signatures changes.
   registration.
 - `tensorseed check-attestation <claim.json> --target <target>
   --attestation <copy.json>`: compares a saved copy of an attestation with
-  the claim, offline. The attester must be the claim's `seller_wallet`; all
-  ten schema fields, the expiration time, revocable, the zero recipient,
+  the claim, offline. The claim must be signed by its `seller_wallet` (the
+  same rule as `attest-serving`, on every target). The attester must be
+  that wallet; all ten schema fields, the expiration time, revocable, the
+  zero recipient,
   and the zero reference must match; and it must exist, not be revoked, and
   not be expired. A claim revocation (`--revocations`) or an on-chain one
   each count as revoked, and a second live attestation for the same

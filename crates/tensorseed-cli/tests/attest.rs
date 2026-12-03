@@ -39,9 +39,17 @@ fn frozen_doc(name: &str) -> String {
         .to_string()
 }
 
-/// The frozen claim with no expiry and no signature (never goes stale).
-fn evergreen() -> ServedClaim {
+/// The frozen claim with no expiry (never goes stale), unsigned.
+fn unsigned_evergreen() -> ServedClaim {
     parse_claim(frozen_doc("evm-wallet-unsigned").as_bytes()).unwrap()
+}
+
+/// The same claim, signed with the throwaway development wallet.
+fn evergreen() -> ServedClaim {
+    let mut c = unsigned_evergreen();
+    let sig = evm_personal_sign(c.message().as_bytes());
+    c.attach_signature(&sig).unwrap();
+    c
 }
 
 fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
@@ -199,6 +207,47 @@ fn the_plan_for_a_claim_matches_the_independent_golden_call_data() {
 }
 
 #[test]
+fn an_unsigned_claim_is_refused_on_every_target_with_the_sign_command() {
+    let t = tempfile::tempdir().unwrap();
+    let c = unsigned_evergreen();
+    let claim = claim_file(t.path(), "claim.json", &c);
+    let copy = write(t.path(), "copy.json", &copy_json(&c).to_string());
+    for (label, args) in [
+        (
+            "attest eas",
+            vec!["attest-serving", s(&claim), "-t", "eas:base"],
+        ),
+        (
+            "attest json",
+            vec!["attest-serving", s(&claim), "-t", "json"],
+        ),
+        (
+            "check eas",
+            vec![
+                "check-attestation",
+                s(&claim),
+                "-t",
+                "eas:base",
+                "--attestation",
+                s(&copy),
+            ],
+        ),
+    ] {
+        let o = run(t.path(), &args);
+        assert_eq!(code(&o), 1, "{label}: {}{}", out(&o), err(&o));
+        let text = format!("{}{}", out(&o), err(&o));
+        assert!(
+            text.contains("claim-serving") && text.contains("--sig"),
+            "{label}: {text}"
+        );
+        assert!(
+            text.contains("FAIL") && text.contains("wallet_signature"),
+            "{label}: {text}"
+        );
+    }
+}
+
+#[test]
 fn json_output_and_the_json_target() {
     let t = tempfile::tempdir().unwrap();
     let claim = claim_file(t.path(), "claim.json", &evergreen());
@@ -239,6 +288,8 @@ fn register_schema_and_revoke_plans() {
     let mut c = evergreen();
     c.expires_at = Some("2020-01-01T00:00:00Z".into());
     c.seal().unwrap();
+    let sig = evm_personal_sign(c.message().as_bytes());
+    c.attach_signature(&sig).unwrap();
     let claim = claim_file(t.path(), "old.json", &c);
     let o = run(
         t.path(),
@@ -290,10 +341,15 @@ fn bad_input_is_an_error_and_never_a_plan() {
     );
     assert_eq!(code(&o), 2);
     assert!(err(&o).contains("offline"), "{}", err(&o));
-    // A claim without a wallet gives no record.
+    // A claim without a wallet is unsigned and is refused at the gate.
     let nowallet = write(t.path(), "nw.json", &frozen_doc("no-wallet-directory"));
     let o = run(t.path(), &["attest-serving", s(&nowallet), "-t", "json"]);
-    assert_eq!(code(&o), 2);
+    assert_eq!(code(&o), 1, "{}{}", out(&o), err(&o));
+    assert!(
+        err(&o).contains("claim-serving") && err(&o).contains("--sig"),
+        "{}",
+        err(&o)
+    );
     // A changed claim fails its own hash and is refused.
     let mut v: Value = serde_json::from_str(&frozen_doc("evm-wallet-unsigned")).unwrap();
     v["repo"] = "org/other".into();
@@ -438,6 +494,8 @@ fn a_second_live_attestation_for_the_same_endpoint_is_a_warning() {
     let mut b = evergreen();
     b.expires_at = Some("2999-01-01T00:00:00Z".into());
     b.seal().unwrap();
+    let sig = evm_personal_sign(b.message().as_bytes());
+    b.attach_signature(&sig).unwrap();
     assert_ne!(a.claim_sha256, b.claim_sha256);
     let claim = claim_file(t.path(), "a.json", &a);
     let ca = write(t.path(), "ca.json", &copy_json(&a).to_string());
