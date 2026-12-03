@@ -912,7 +912,7 @@ the 0.3.0 reference set. Measured causes, in order of weight:
 1. **Logprobs are not a function of the request.** On CPU, llama.cpp
    with several threads returns different logprobs for the same request
    from run to run and with server state (prompt cache, KV slots, batch
-   neighbours). With one thread (`-t 1 -tb 1`) the values were stable and
+   neighbors). With one thread (`-t 1 -tb 1`) the values were stable and
    equal to the most common multi thread value; one slot (`-np 1`) alone
    was not enough. Decoding parameters were identical on both sides.
 2. **A single sample reference.** 0.3.0 recorded one response per
@@ -993,7 +993,7 @@ each set rather than relying on the defaults. Observed on the same host:
 
 Against the calibrated q4_k_m set with `--sample 8`: honest 15 of 15
 pass (no challenge outside tolerance); q2_k, q3_k_m, and the 0.5B model
-5 of 5 fail each. The neighbouring quantization is the closest case
+5 of 5 fail each. The neighboring quantization is the closest case
 (q3_k_m: 38 to 50% failing, medians 0.36 to 0.50 against limits of 25%
 and 0.3), so use `--sample 16` or more when a seller could swap in an
 adjacent quantization. The defaults (0.5, 2.0, 0.35, 25%) suit q2_k to
@@ -1388,7 +1388,7 @@ stay on the seller's machine.
 | `tensorseed reference-logprobs <dir>` | **Built in 0.3.0** (section 5.7). From a verified local copy, generate `ts.reference-logprobs/1` for that entrypoint: the secret (or later revealed) challenge expectations. Prints `set_hash` so a marketplace can commit to the set without publishing the prompts yet. |
 | `tensorseed reference-answers <dir>` | Generate the longer `ts.reference-answers/1` file used for disputes and calibration, also offline and amortized. |
 | `tensorseed check-endpoint` | **Built in 0.3.0** for logprob challenges (section 5.7) with signed response checks (section 5.8); the dispute mode and evidence bundles are not built. Default: verify signed responses and run logprob challenges against a claim and a `ts.reference-logprobs/1` file (or a revealed set). A flag runs the full-generation dispute mode instead. Writes an optional `ts.challenge-evidence/1` bundle. No stake is moved. |
-| `tensorseed verify-response` | **Built in 0.3.0** (section 5.8). Verify one saved response (headers and body, or a stream with its trailer) against a claim. Honours expiry and revocations since 0.3.1 (section 3.4). |
+| `tensorseed verify-response` | **Built in 0.3.0** (section 5.8). Verify one saved response (headers and body, or a stream with its trailer) against a claim. Honors expiry and revocations since 0.3.1 (section 3.4). |
 | `tensorseed revoke-claim <claim.json>` | **Built in 0.3.1** (section 3.4). Sign a `ts.claim-revocations/1` entry with the response key or the seller wallet and add it to the list the signing proxy serves. |
 | `tensorseed check-claim` | **Built in 0.3.0**; expiry and revocation checks in 0.3.1 (section 3.4). Also in JavaScript as `@tensorseed/verify` (section 5.9). |
 | `tensorseed serve-inference --sign` or `tensorseed sign-responses` | **Built in 0.3.0** (section 5.8). Start (or run standalone) the loopback signing proxy in front of the runtime, using the local response key. The secret key never leaves the seller host and is never sent to Tensorseed developers or to a marketplace. |
@@ -1484,7 +1484,7 @@ developers.
    per-response path?
 10. Are the proposed `X-Tensorseed-*` header names acceptable, and
     should the body digest cover raw bytes or canonical JSON?
-11. How should offers whose engines cannot return logprobs be labelled
+11. How should offers whose engines cannot return logprobs be labeled
     and ranked?
 12. Is a seller deposit in scope for a first version, and if so, in
     what amount and with what quiet period after a revoke, without

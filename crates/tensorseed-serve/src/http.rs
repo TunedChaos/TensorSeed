@@ -393,7 +393,7 @@ fn bytes_response(cfg: &HttpConfig, b: Bytes, ctype: &'static str, head: bool) -
     r
 }
 
-/// Stream a file, honouring a single `Range` header. `expected` is the size
+/// Stream a file, honoring a single `Range` header. `expected` is the size
 /// the manifest promises; a file with any other size (for example a
 /// partial download) is not served.
 async fn file_response(

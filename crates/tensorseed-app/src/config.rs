@@ -37,7 +37,7 @@ pub struct Config {
     pub huggingface: HuggingFace,
     /// Torrent settings.
     pub torrent: Torrent,
-    /// HTTP fetch behaviour (`[fetch]`).
+    /// HTTP fetch behavior (`[fetch]`).
     pub fetch: Fetch,
     /// Where published objects go (`[storage]`).
     pub storage: Storage,
@@ -1330,7 +1330,7 @@ pub fn default_source_order() -> Vec<String> {
     ]
 }
 
-/// `[fetch]`: HTTP download behaviour (spec section 8.2).
+/// `[fetch]`: HTTP download behavior (spec section 8.2).
 ///
 /// Dead-mirror marks are stored in `general.state_db`. A connect failure
 /// or repeated transient failures (attempts exhausted on one file, or
@@ -2535,7 +2535,7 @@ mod tests {
     }
 
     #[test]
-    fn torrent_options_default_to_old_behaviour_and_validate() {
+    fn torrent_options_default_to_old_behavior_and_validate() {
         let cfg = Config::default();
         let t = &cfg.torrent;
         t.validate().unwrap();
@@ -3433,7 +3433,7 @@ base_url = "https://a.example/"
             assert_eq!(subs.len(), 1);
             assert_eq!(subs[0].name, "main");
 
-            // An empty [catalog] keeps the old behaviour: no key until set.
+            // An empty [catalog] keeps the old behavior: no key until set.
             jail.create_file("bare.toml", "[catalog]\nbackend = \"file\"\n")?;
             let cfg = load(Path::new("bare.toml")).map_err(|e| e.to_string())?;
             assert!(cfg.catalog.publisher_pubkey.is_empty());

@@ -2113,7 +2113,7 @@ Comparison stops at the first position where the chosen token differs.
 (same q2_k file, same llama.cpp build, reference made from a verified
 copy) checked with the full 16 prompt set passed 1 run in 11. Measured
 causes: llama.cpp logprobs on a multi-thread CPU server change from run
-to run and with server state (prompt cache, KV slots, batch neighbours),
+to run and with server state (prompt cache, KV slots, batch neighbors),
 so the same request does not give the same numbers; the reference held a
 single sample, so an unlucky draw made one challenge sit over tolerance
 for every honest run; q2_k's flat distributions amplify this; repeats
@@ -2140,7 +2140,7 @@ So:
 - Calibrate every set ([6.2](#62-commit-rotate-reveal)). Tighter,
   calibrated limits catch more: a calibrated q4_k_m set had honest runs
   at medians 0.08 to 0.16 and a limit of 0.3.
-- The closest dishonest case is the neighbouring quantization (q3_k_m
+- The closest dishonest case is the neighboring quantization (q3_k_m
   against a q4_k_m set failed 38 to 50% of challenges at `--sample 8`).
   Use `--sample 16` or more when a seller could swap in an adjacent
   quantization, and look at `decision.fail_fraction` and

@@ -314,7 +314,7 @@ pub async fn reference(cfg: &Config, args: &ReferenceLogprobsArgs) -> anyhow::Re
         let total = prompts.len();
         let passes = args.samples as usize;
         // Whole passes over the set, so the samples of one prompt come from
-        // different engine states (cache contents, batch neighbours).
+        // different engine states (cache contents, batch neighbors).
         let mut samples: Vec<Vec<Vec<tensorseed_app::challenge::Step>>> =
             vec![Vec::with_capacity(passes); total];
         for pass in 0..passes {

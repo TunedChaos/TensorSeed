@@ -199,5 +199,5 @@ The two hosts could not open a TCP connection to each other in either
 direction (both are behind NAT and no existing tunnel was available), so the
 peer transfer ran on loopback on the test machine. A cross host peer transfer
 still needs a reachable `torrent.listen_port` or NAT traversal (uTP, UPnP).
-Found and fixed: `pull --swarm` labelled swarm written files as "already
+Found and fixed: `pull --swarm` labeled swarm written files as "already
 present"; it now reports swarm and HTTP bytes separately.

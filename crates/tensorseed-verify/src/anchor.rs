@@ -410,7 +410,7 @@ impl ChainProof {
     /// # Errors
     ///
     /// [`CatalogError::Json`] if `bytes` is not a valid chain proof document,
-    /// or [`CatalogError::Chain`] if its schema is not recognised.
+    /// or [`CatalogError::Chain`] if its schema is not recognized.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > MAX_CHAIN_PROOF_BYTES {
             return Err(CatalogError::Chain("chain proof too large".into()));

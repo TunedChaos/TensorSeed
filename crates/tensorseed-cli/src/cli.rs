@@ -229,8 +229,8 @@ pub enum Command {
     /// Tolerances come from the flags, else from the reference file's
     /// calibration (`calibrate-reference`), else the defaults.
     ///
-    /// Under a claim, its `expires_at` and revocations are honoured as
-    /// `check-claim` honours them: the seller's revocation list is fetched,
+    /// Under a claim, its `expires_at` and revocations are honored as
+    /// `check-claim` honors them: the seller's revocation list is fetched,
     /// a revocation in effect fails the run, one dated in the future is a
     /// warning, and a list that cannot be read makes a passing run
     /// inconclusive (`--no-revocations` skips it).

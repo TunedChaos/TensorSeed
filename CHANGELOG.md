@@ -258,7 +258,7 @@ change before 1.0.
   `check-claim` run inconclusive (exit 2, a `revocation` warning), as in
   `check-endpoint`; `verify-response` stops with an error.
   Entries verify on their own, so lists can be merged and mirrored.
-- `check-endpoint` honours revocations too: under a claim it fetches the
+- `check-endpoint` honors revocations too: under a claim it fetches the
   seller's list (next to a claim read from its well-known path, else at
   the endpoint) plus `--revocations`, fails the run on a revocation in
   effect, warns on a future one, and makes a passing run inconclusive
@@ -624,7 +624,7 @@ flatpak install --user ./Tensorseed.Desktop_0.3.0_x86_64.flatpak
   started by an older build into such a mixed path restarts its job record
   instead of resuming (files already downloaded are still reused).
 - Standard torrent options in `[torrent]` (documented in SPEC 7.1 and
-  the example config). Defaults keep today's behaviour.
+  the example config). Defaults keep today's behavior.
   `download_limit_kbps` (pull and seed; it was always unlimited before),
   `max_peers_per_torrent`, `torrent_upload_limit_kbps` and
   `torrent_download_limit_kbps` per torrent, `utp` for pull and seed,

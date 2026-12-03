@@ -269,7 +269,7 @@ claim outside Tensorseed; Tensorseed holds no wallet keys.
 `verify-response` and `check-endpoint` verify the signatures. A claim
 can carry an expiry (`--expires-in`), and `revoke-claim` publishes a
 signed revocation at `/.well-known/tensorseed/revocations.json`, which
-`check-claim` and `verify-response` honour. The same checks run in a
+`check-claim` and `verify-response` honor. The same checks run in a
 browser or Node through
 [`@tensorseed/verify`](https://www.npmjs.com/package/@tensorseed/verify)
 on npm (AGPL-3.0-or-later):
