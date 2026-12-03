@@ -157,7 +157,7 @@ Notes on names, so this stays aligned with 19.1:
   checksum and normalize. **Status (0.4.0, built):** a tagged
   `solana:<base58 Ed25519 public key>` wallet, signed raw with Ed25519,
   is also accepted; the bare `0x` form is unchanged
-  ([multi-chain-claims.md](multi-chain-claims.md) section 3).
+  ([multi-chain-claims.md](https://github.com/TunedChaos/TensorSeed/blob/main/docs/plans/multi-chain-claims.md) section 3).
 - `response_key` is a dedicated Ed25519 public key used only to sign
   responses (section 5.1). It is named in the claim so it is bound to
   `seller_wallet`. It is not the catalog publisher key and not a
@@ -1119,7 +1119,7 @@ the request body hash, method, path, status, and the engine's reported
 token usage; v1 is unchanged and deprecated, and both are checked with
 `verify_strict`. Code: `tensorseed_verify::receipt`. Format, rules, and
 verification: [INTEGRATE-A-MARKETPLACE.md](../INTEGRATE-A-MARKETPLACE.md)
-section 5, design in [multi-chain-claims.md](multi-chain-claims.md)
+section 5, design in [multi-chain-claims.md](https://github.com/TunedChaos/TensorSeed/blob/main/docs/plans/multi-chain-claims.md)
 section 4.
 
 ### 5.9 Verifier library and npm package (0.3.1)
