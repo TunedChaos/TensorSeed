@@ -64,8 +64,8 @@ Check both files before running anything:
 ```sh
 minisign -Vm SHA256SUMS -P RWSdRX3CxNPS9Vl1JNjDnZ04OmM/3xrfp9vqG5FO8TNpK8Sbg6ENAI4P
 sha256sum -c --ignore-missing SHA256SUMS
-tar xzf tensorseed-0.4.0-x86_64-unknown-linux-musl.tar.gz
-install -m 0755 tensorseed-0.4.0-x86_64-unknown-linux-musl/tensorseed ~/.local/bin/
+tar xzf tensorseed-0.4.1-x86_64-unknown-linux-musl.tar.gz
+install -m 0755 tensorseed-0.4.1-x86_64-unknown-linux-musl/tensorseed ~/.local/bin/
 tensorseed --version
 ```
 
