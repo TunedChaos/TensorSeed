@@ -79,6 +79,17 @@
 - The seller guide lists the engine versions signing and receipts are
   tested against: llama.cpp build 12366 and vLLM v0.34.0.
 
+### Tested
+
+- llama.cpp build 12366 behind the signing proxy (CPU, a 135M parameter
+  Apache-2.0 model): `check-endpoint --require-signatures
+  --require-receipt` passed, and streamed and non-streamed chat and
+  `/v1/completions` responses all carried verifying receipts. A streamed
+  chat completion reports usage only when the request sets
+  `stream_options.include_usage` (or the seller turns on
+  `--stream-usage inject`); otherwise the receipt says `-`. The vLLM
+  v0.34.0 run is recorded here before the release is tagged.
+
 ## 0.3.2 (2026-11-15)
 
 0.3.2 makes a fresh install work without hand editing, renames the

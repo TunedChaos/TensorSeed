@@ -80,6 +80,33 @@ explain `--stream-usage inject` for llama.cpp chat streams. The manual
 runs before the 0.4.0 tag (section 7.2, item 4) should confirm these
 findings on the engine versions used for that run.
 
+### Live run: llama.cpp build 12366 (2026-12-02)
+
+`serve-inference --sign` in front of `llama-server` build 12366 (commit
+`31953bcf7`, CPU, 4 threads), serving
+`bartowski/SmolLM2-135M-Instruct-GGUF` Q4_0 (Apache-2.0, 92 MB), pulled
+from a throwaway local catalog and verified before serving. Defaults
+(`--receipts both`, `--stream-usage off`).
+
+| Request | Receipt |
+|---|---|
+| `POST /v1/chat/completions`, not streamed | 31 in, 8 out |
+| Chat, streamed, `stream_options.include_usage: true` set by the client | 31 in, 8 out (last event wins) |
+| Chat, streamed, no `include_usage` | `-` and `-` (not reported), as surveyed |
+| `POST /v1/completions`, not streamed | 2 in, 8 out |
+| `POST /v1/completions`, streamed, no options | 2 in, 8 out (usage is always on the final chunk) |
+| Chat, streamed, no `include_usage`, proxy with `--stream-usage inject` | 31 in, 8 out |
+
+Each of these passed `verify-response --require-receipt` against the exact
+request bytes, method, and path, with the v1 and v2 signatures both
+valid. `check-endpoint --require-signatures --require-receipt` passed 6
+of 6 logprob challenges with `receipts: 6 of 6 verified responses carried
+a usage receipt (required)`, both with the default proxy and with
+`--stream-usage inject` (the logprob challenges are not streamed; the
+streamed rows come from the requests above). The survey table above held
+on this build. vLLM v0.34.0 is not run yet: it needs a GPU and is a manual
+step before the tag.
+
 ## 3. Dependency review
 
 Every candidate below is MIT or Apache-2.0 (allowed by `deny.toml`).
