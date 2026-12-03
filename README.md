@@ -15,7 +15,7 @@ its responses.
 Website: [tensorseed.dev](https://tensorseed.dev).
 Catalog explorer: [explore.tensorseed.dev](https://explore.tensorseed.dev).
 
-: **Status: 0.4.0, an early release.** Downloading and verifying works today
+: **Status: 0.4.1, an early release.** Downloading and verifying works today
 > (`pull`, `verify`), as do automatic mirroring from the Hub (`harvest`), the
 > signed-file catalog commands, and BitTorrent: harvested revisions get hybrid
 > v1+v2 torrents, `seed` serves them, `serve` keeps seeding what you already

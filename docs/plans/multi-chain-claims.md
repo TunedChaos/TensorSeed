@@ -1006,6 +1006,32 @@ key handling.
 5. A test-network attestation from the printed plan is linked in the
    release notes.
 
+**Recorded for 0.4.1 (2026-12-03).** Items 1 through 5 above are done.
+
+- Acceptance criteria 1, 2, 3, 5, 6, and 7 in section 7.1 are covered by
+  the encoder tests, the commands, and the crate layout on this branch.
+- Acceptance 8 and checklist items 2 through 4: a read-only `getSchema`
+  call on Base returns UID
+  `0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c`,
+  the zero resolver, `revocable = true`, and the frozen schema string
+  (no expiry field). Registration transaction
+  `0x51374ef9b6431e8e0a67ab74689e1d12859f795a25e839d9f8529d6eb6939b77`,
+  signed from the dedicated project wallet
+  `0x0fa22c35c4dda5a0b14b641c972bfc20db0aa99b` using calldata printed by
+  `tensorseed attest-serving --target eas:base --register-schema`.
+  Explorer:
+  https://base.easscan.org/schema/view/0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c
+- Acceptance 4 and checklist item 5: a Base Sepolia attestation from the
+  printed plan,
+  https://base-sepolia.easscan.org/attestation/view/0x4a986a4c047c4dfc8693579534cf3cdff21cafa483ae98c5de800320a458efdf
+  (transaction
+  `0xe4d5b8e041e219a179ca73aa06a28078326b66d87d8a23d970339c8d4ea0c7d7`,
+  UID
+  `0x4a986a4c047c4dfc8693579534cf3cdff21cafa483ae98c5de800320a458efdf`).
+  `check-attestation` against a saved copy returned pass. The same
+  schema is registered on Base Sepolia in transaction
+  `0xa9a7eb5cf33228517e01fe604f9523cfce6a1697ed78040847635bf930bac933`.
+
 ---
 
 ## 8. Cross-cutting concerns

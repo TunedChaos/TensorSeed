@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 (unreleased)
+## 0.4.1 (2026-12-03)
 
 0.4.1 adds optional on-chain attestations for serving claims: a command
 that builds the data for the seller's wallet to send, and a command that
@@ -76,6 +76,32 @@ signatures changes.
   not to infer, the copy format, exit codes, limits) and an appendix on
   writing an encoder; an optional "Publish an attestation" step in the
   seller guide.
+
+### On-chain registration
+
+The frozen Ethereum Attestation Service schema is registered on Base at
+UID
+`0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c`,
+with the zero resolver and `revocable = true`. A read-only `getSchema`
+call returns that UID and the frozen schema string. Registration
+transaction:
+[0x51374ef9b6431e8e0a67ab74689e1d12859f795a25e839d9f8529d6eb6939b77](https://basescan.org/tx/0x51374ef9b6431e8e0a67ab74689e1d12859f795a25e839d9f8529d6eb6939b77),
+from the dedicated project wallet
+`0x0fa22c35c4dda5a0b14b641c972bfc20db0aa99b`. Schema page:
+[base.easscan.org](https://base.easscan.org/schema/view/0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c).
+
+A test attestation on Base Sepolia, made from the printed
+`attest-serving` plan, is at
+[base-sepolia.easscan.org](https://base-sepolia.easscan.org/attestation/view/0x4a986a4c047c4dfc8693579534cf3cdff21cafa483ae98c5de800320a458efdf)
+(transaction
+[0xe4d5b8e041e219a179ca73aa06a28078326b66d87d8a23d970339c8d4ea0c7d7](https://sepolia.basescan.org/tx/0xe4d5b8e041e219a179ca73aa06a28078326b66d87d8a23d970339c8d4ea0c7d7),
+attestation UID
+`0x4a986a4c047c4dfc8693579534cf3cdff21cafa483ae98c5de800320a458efdf`).
+`check-attestation` against a saved copy returned pass. The same schema
+is registered on Base Sepolia in transaction
+[0xa9a7eb5cf33228517e01fe604f9523cfce6a1697ed78040847635bf930bac933](https://sepolia.basescan.org/tx/0xa9a7eb5cf33228517e01fe604f9523cfce6a1697ed78040847635bf930bac933);
+the Registered event names the same dedicated project wallet as the
+registerer.
 
 ## 0.4.0 (2026-12-03)
 

@@ -96,6 +96,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.1" date="2026-12-03">
+      <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.1</url>
+      <description>
+        <p>Optional on-chain attestations for serving claims:</p>
+        <ul>
+          <li>tensorseed attest-serving prints the data for the seller wallet to send</li>
+          <li>tensorseed check-attestation checks a saved copy of the result, offline</li>
+          <li>The Ethereum Attestation Service schema is registered on Base at the embedded UID</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-03">
       <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.0</url>
       <description>
