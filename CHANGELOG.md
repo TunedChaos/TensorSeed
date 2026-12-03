@@ -90,8 +90,17 @@ signature checks stricter, and updates the cryptography dependencies.
   `/v1/completions` responses all carried verifying receipts. A streamed
   chat completion reports usage only when the request sets
   `stream_options.include_usage` (or the seller turns on
-  `--stream-usage inject`); otherwise the receipt says `-`. The vLLM
-  v0.34.0 run is recorded here before the release is tagged.
+  `--stream-usage inject`); otherwise the receipt says `-`.
+- vLLM v0.34.0 (ROCm 10.0 wheel, an AMD Radeon RX 7900 XTX, a 0.5B
+  parameter Apache-2.0 model) behind the signing proxy:
+  `check-endpoint --require-signatures --require-receipt` passed 6 of 6
+  challenges with 6 of 6 receipts through both the default proxy and the
+  `--stream-usage inject` proxy. Non-streamed chat and `/v1/completions`
+  and chat streamed with `include_usage` carried token counts and verified
+  both `ts.response-sig/1` and `ts.response-sig/2`. Chat and completions
+  streamed without `include_usage` verified with a receipt that says `-`
+  for the counts, and the same streamed chat through the inject proxy
+  carried counts. vLLM v0.34.0 behaves like llama.cpp build 12366 here.
 
 ## 0.3.2 (2026-11-15)
 
