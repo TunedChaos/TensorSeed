@@ -27,7 +27,8 @@ pnpm --dir explorer build
 ```
 
 The production output is `explorer/dist`. Deploy it to Cloudflare Pages as
-`explore.tensorseed.dev` with `site/deploy.sh`.
+`explore.tensorseed.dev` with `site/deploy.sh` (the official catalog is
+skipped by default).
 
 There are no third-party scripts, fonts, or CDNs at runtime. Styles are
 compiled at build time. `src/pkg/` is generated and not committed.

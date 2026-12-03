@@ -58,7 +58,10 @@ changelog.
 Leave `site/src/lib/release.ts` on the current release until the new one
 is published, since every download link on tensorseed.dev comes from it.
 Then set `VERSION`, add or rename any assets in its lists, and deploy
-the site.
+the site with `site/deploy.sh`. That publishes tensorseed.dev and
+explore.tensorseed.dev. It skips the official catalog by default; do not
+pass `--with-catalog` as part of a website release unless you intend to
+publish a new signed head.
 
 The Flatpak in the artifact is built with the app id
 `dev.tensorseed.Tensorseed` (0.3.2 and later; 0.3.0 and 0.3.1 used

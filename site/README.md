@@ -41,6 +41,13 @@ Pages serves it at `/download` and redirects `/download.html` and
 status; there is no single page app fallback.
 
 `site/deploy.sh` builds this app and deploys `build/` to the `tensorseed`
-project.
+project, and the explorer to `tensorseed-explorer`. It skips the official
+catalog at catalog.tensorseed.dev by default; that is published by the
+weekly re-sign. To publish the catalog on purpose, pass `--with-catalog`.
+That runs a freshness check first: the local `catalog/tensorseed/head.json`
+must not be expired, its expiry must be at least as new as the live head,
+and its revision must not be lower. `--force-catalog` overrides that check
+and must be passed together with `--with-catalog`. `--dry-run` prints what
+would be deployed without building or uploading.
 
 Copyright Tuned Chaos. AGPL-3.0-or-later.
