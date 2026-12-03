@@ -227,6 +227,13 @@ fn call(sig: &str, args: &[Abi]) -> Vec<u8> {
     out
 }
 
+/// The low 8 bytes of a 32 byte word as a number.
+fn low_u64(w: &[u8]) -> Option<u64> {
+    <[u8; 8]>::try_from(w.get(24..32)?)
+        .ok()
+        .map(u64::from_be_bytes)
+}
+
 fn hex_prefixed(b: &[u8]) -> String {
     format!("0x{}", hex::encode(b))
 }
@@ -343,7 +350,7 @@ impl Data {
             if w[..24].iter().any(|x| *x != 0) {
                 return Err(bad("an offset or length is far too large"));
             }
-            usize::try_from(u64::from_be_bytes(w[24..].try_into().expect("8 bytes")))
+            usize::try_from(low_u64(w).ok_or_else(|| bad("a short word"))?)
                 .map_err(|_| bad("an offset or length is too large"))
         };
         let text = |i: usize| -> Result<String> {
@@ -358,8 +365,9 @@ impl Data {
                 .ok_or_else(|| bad("a string runs past the end"))?;
             String::from_utf8(raw.to_vec()).map_err(|_| bad("a string is not UTF-8"))
         };
-        let b32 =
-            |i: usize| -> Result<[u8; 32]> { Ok(word(i * 32)?.try_into().expect("32 bytes")) };
+        let b32 = |i: usize| -> Result<[u8; 32]> {
+            word(i * 32)?.try_into().map_err(|_| bad("a short word"))
+        };
         let started = word(9 * 32)?;
         if started[..24].iter().any(|x| *x != 0) {
             return Err(bad("startedAt does not fit in 64 bits"));
@@ -374,7 +382,7 @@ impl Data {
             runtime: text(6)?,
             entrypoint: text(7)?,
             response_pubkey: b32(8)?,
-            started_at: u64::from_be_bytes(started[24..].try_into().expect("8 bytes")),
+            started_at: low_u64(started).ok_or_else(|| bad("a short word"))?,
         };
         if d.encode() != b {
             return Err(bad(

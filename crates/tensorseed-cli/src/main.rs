@@ -3,6 +3,7 @@
 
 //! `tensorseed` binary. See `docs/SPEC.md` and <https://tensorseed.dev>.
 
+mod attest;
 mod catalog_cmd;
 mod chain;
 mod challenge;
@@ -183,6 +184,14 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Command::ResponseKey(cmd) => signing::key_cmd(&path, cmd),
         Command::ClaimServing(args) => signing::claim_serving(&load()?, &path, args).await,
         Command::RevokeClaim(args) => signing::revoke_claim(&path, args),
+        // Exit 1 means the claim or attestation failed its checks; any
+        // other problem is 2, as in check-claim.
+        Command::AttestServing(args) => Ok(attest::attest_serving(args)
+            .await
+            .unwrap_or_else(|e| usage_error(&e))),
+        Command::CheckAttestation(args) => Ok(attest::check_attestation(args)
+            .await
+            .unwrap_or_else(|e| usage_error(&e))),
         Command::SignResponses(args) => signing::sign_responses(&load()?, &path, args).await,
         Command::VerifyResponse(args) => Ok(match max_skew(args.max_skew, &load) {
             Ok(skew) => signing::verify_response(args, skew).await,

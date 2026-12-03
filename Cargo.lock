@@ -3758,6 +3758,7 @@ dependencies = [
  "sha3",
  "tempfile",
  "tensorseed-app",
+ "tensorseed-attest",
  "tensorseed-catalog",
  "tensorseed-core",
  "tensorseed-fetch",

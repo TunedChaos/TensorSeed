@@ -299,6 +299,43 @@ pub enum Command {
     /// `/.well-known/tensorseed/revocations.json`. A revocation cannot be
     /// taken back; write a new claim to serve again.
     RevokeClaim(RevokeClaimArgs),
+    /// Print the data a wallet sends to publish a claim as a public,
+    /// revocable attestation.
+    ///
+    /// Reads a claim file (offline), runs the same document, expiry, and
+    /// revocation checks as `check-claim` (a claim that fails them is
+    /// refused), derives a `ts.serving-record/1` from it, and prints a
+    /// `ts.attestation-plan/1`: the exact call data, a readable decode of
+    /// every field, and the steps for the wallet owner. The sender is
+    /// always the claim's `seller_wallet`.
+    ///
+    /// Tensorseed holds no key, reads no key file, never sends anything,
+    /// and needs no token. The plan is data; you send it from your own
+    /// wallet. An attestation is a statement by the seller, not proof of
+    /// what runs, and a claim is checked without one.
+    ///
+    /// `--list-targets` shows the encoders. `--revoke UID` prints the
+    /// revocation plan for an attestation you made. `--register-schema`
+    /// prints the one-time schema registration for a deployment that does
+    /// not have the Tensorseed schema yet.
+    ///
+    /// Exit status: 0 plan printed, 1 the claim failed its checks (no plan),
+    /// 2 an error (a bad option, an unreadable file, a claim that cannot be
+    /// attested).
+    AttestServing(AttestServingArgs),
+    /// Check a copy of an on-chain attestation against a claim, offline.
+    ///
+    /// The copy is JSON saved from an explorer or from a read-only call
+    /// (see docs/INTEGRATE-A-MARKETPLACE.md for the form). The attester
+    /// must be the claim's `seller_wallet`, every field must equal what the
+    /// claim gives, and the attestation must not be revoked or expired. A
+    /// revocation of the claim (from `--revocations`) or of the
+    /// attestation each count as revoked. Two live attestations for one
+    /// endpoint and model id with different claims are a warning.
+    ///
+    /// Exit status: 0 pass, 1 fail, 2 inconclusive (a revocation list could
+    /// not be read in full) or an error (a file could not be read).
+    CheckAttestation(CheckAttestationArgs),
     /// Run the signing proxy in front of an OpenAI compatible engine.
     ///
     /// The engine (llama.cpp's `llama-server` or vLLM) is not bundled: you
@@ -1151,6 +1188,77 @@ pub struct RevokeClaimArgs {
     pub print_message: bool,
 }
 
+/// `attest-serving` arguments.
+#[derive(Debug, Args)]
+pub struct AttestServingArgs {
+    /// The claim file to attest (a `ts.served-weights/1` document).
+    #[arg(value_name = "CLAIM", required_unless_present_any = ["list_targets", "register_schema"])]
+    pub claim: Option<PathBuf>,
+    /// Where to publish: `eas:base`, `eas:base-sepolia`, `eas` (with
+    /// `--chain-id`, `--eas`, and `--schema-registry`), or `json`. See
+    /// `--list-targets`.
+    #[arg(
+        long,
+        short = 't',
+        value_name = "TARGET",
+        required_unless_present = "list_targets"
+    )]
+    pub target: Option<String>,
+    /// List the targets and the wallet kinds each accepts, then exit.
+    #[arg(long, conflicts_with_all = ["revoke", "register_schema"])]
+    pub list_targets: bool,
+    /// Print the plan to revoke this attestation (its UID, 0x and 64 hex)
+    /// instead of making one. Allowed for an expired or revoked claim.
+    #[arg(long, value_name = "UID", conflicts_with = "register_schema")]
+    pub revoke: Option<String>,
+    /// Print the one-time schema registration for the target (needs no
+    /// claim). Any wallet may send it.
+    #[arg(long)]
+    pub register_schema: bool,
+    /// Write the plan JSON to this file (it must not exist) instead of
+    /// printing text.
+    #[arg(long, short = 'o', value_name = "PATH")]
+    pub out: Option<PathBuf>,
+    /// Print the plan as JSON on standard output.
+    #[arg(long, conflicts_with = "out")]
+    pub json: bool,
+    /// Also refuse a claim revoked in this list (file or URL; repeatable).
+    /// Without one, revocations are not checked and the plan says so.
+    #[arg(long, value_name = "PATH|URL")]
+    pub revocations: Vec<String>,
+    /// For the bare `eas` target: the chain id.
+    #[arg(long, value_name = "ID")]
+    pub chain_id: Option<u64>,
+    /// For the bare `eas` target: the EAS contract address.
+    #[arg(long, value_name = "ADDRESS")]
+    pub eas: Option<String>,
+    /// For the bare `eas` target: the schema registry address.
+    #[arg(long, value_name = "ADDRESS")]
+    pub schema_registry: Option<String>,
+}
+
+/// `check-attestation` arguments.
+#[derive(Debug, Args)]
+pub struct CheckAttestationArgs {
+    /// The claim file the attestation should vouch for.
+    #[arg(value_name = "CLAIM")]
+    pub claim: PathBuf,
+    /// The target the attestation was made for (`eas:base`, `eas`, `json`).
+    #[arg(long, short = 't', value_name = "TARGET")]
+    pub target: String,
+    /// A saved copy of the attestation (JSON file). Repeat it to include
+    /// the seller's other attestations, so a second live one for the same
+    /// endpoint and model id is reported.
+    #[arg(long, required = true, value_name = "FILE")]
+    pub attestation: Vec<PathBuf>,
+    /// Also check this revocation list (file or URL; repeatable).
+    #[arg(long, value_name = "PATH|URL")]
+    pub revocations: Vec<String>,
+    /// Print a `ts.attestation-check/1` report.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Parse a claim lifetime such as `30d`, `12h`, `90m`, or `2w` to seconds
 /// (1 hour to 400 days).
 ///
@@ -1664,6 +1772,8 @@ impl Command {
             Self::ResponseKey(ResponseKeyCmd::Show { .. }) => "response-key show",
             Self::ClaimServing(_) => "claim-serving",
             Self::RevokeClaim(_) => "revoke-claim",
+            Self::AttestServing(_) => "attest-serving",
+            Self::CheckAttestation(_) => "check-attestation",
             Self::SignResponses(_) => "sign-responses",
             Self::VerifyResponse(_) => "verify-response",
             Self::List { .. } => "list",

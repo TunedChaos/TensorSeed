@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright 2026 Tuned Chaos
+
+//! `tensorseed attest-serving` and `tensorseed check-attestation`
+//! (docs/plans/multi-chain-claims.md, section 5.3). Both are offline: they
+//! read files, build or check data, and print. Neither reads a key file,
+//! contacts a chain, or needs a token.
+
+use std::io::Write as _;
+use std::path::Path;
+use std::process::ExitCode;
+
+use anyhow::{Context, bail};
+use tensorseed_app::claim_check::{RevocationInput, Status, parse_claim};
+use tensorseed_app::signing::ServedClaim;
+use tensorseed_attest::{
+    AttestationPlan, AttestationReport, Check, PlanAction, ServingRecord, Verdict, encoder_for,
+    gate_claim, targets,
+};
+
+use crate::claim_check::gather_revocations;
+
+/// Largest claim or attestation copy read.
+const MAX_BYTES: u64 = 4 * 1024 * 1024;
+
+fn read_capped(p: &Path, what: &str) -> anyhow::Result<Vec<u8>> {
+    let name = p.to_string_lossy();
+    if name.starts_with("http://") || name.starts_with("https://") {
+        bail!(
+            "{what} must be a file: these commands are offline. Save it first (for example with curl) and pass the file"
+        );
+    }
+    let meta = std::fs::metadata(p).with_context(|| format!("reading {name}"))?;
+    if meta.len() > MAX_BYTES {
+        bail!("{name} is larger than {MAX_BYTES} bytes");
+    }
+    std::fs::read(p).with_context(|| format!("reading {name}"))
+}
+
+/// Read a claim and check that it is the document it says it is.
+fn load_claim(p: &Path) -> anyhow::Result<ServedClaim> {
+    let raw = read_capped(p, "the claim")?;
+    parse_claim(&raw).with_context(|| format!("{}", p.display()))
+}
+
+async fn revocation_input(extra: &[String]) -> anyhow::Result<RevocationInput> {
+    gather_revocations(
+        None,
+        extra,
+        "revocation lists were not read; pass --revocations to check the seller's list or your marketplace's"
+            .into(),
+    )
+    .await
+}
+
+fn tag(s: Status) -> &'static str {
+    match s {
+        Status::Pass => "ok  ",
+        Status::Fail => "FAIL",
+        Status::Warn => "warn",
+        Status::Skip => "skip",
+    }
+}
+
+fn print_checks(checks: &[Check]) {
+    for c in checks {
+        println!("  {} {:<16} {}", tag(c.status), c.name, c.detail);
+    }
+}
+
+/// `tensorseed attest-serving`.
+pub async fn attest_serving(args: &crate::cli::AttestServingArgs) -> anyhow::Result<ExitCode> {
+    if args.list_targets {
+        let t = targets();
+        if args.json {
+            println!("{}", serde_json::to_string_pretty(&t)?);
+        } else {
+            for x in &t {
+                println!(
+                    "{:<18} wallets: {:<12} {}",
+                    x.target,
+                    x.wallet_kinds.join(","),
+                    x.note
+                );
+            }
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let target = args.target.as_deref().context("--target is required")?;
+    let (enc, mut opts) = encoder_for(target)?;
+    opts.chain_id = args.chain_id;
+    opts.eas.clone_from(&args.eas);
+    opts.schema_registry.clone_from(&args.schema_registry);
+
+    let plan = if args.register_schema {
+        enc.registration_plan(&opts)?
+    } else if let Some(uid) = &args.revoke {
+        // Revoking is exactly what an expired or revoked claim needs, so
+        // the claim is read for its wallet only.
+        let claim = load_claim(args.claim.as_deref().context("a claim file is required")?)?;
+        opts.attester.clone_from(&claim.seller_wallet);
+        if opts.attester.is_none() {
+            bail!("the claim has no seller_wallet, so no wallet made an attestation of it");
+        }
+        enc.revoke_plan(uid, &opts)?
+    } else {
+        let claim = load_claim(args.claim.as_deref().context("a claim file is required")?)?;
+        let now = crate::signing::now_unix();
+        let revs = revocation_input(&args.revocations).await?;
+        let checks = gate_claim(&claim, &revs, now);
+        if checks.iter().any(|c| c.status == Status::Fail) {
+            eprintln!("error: the claim fails its checks, so no attestation is planned:");
+            for c in checks.iter().filter(|c| c.status == Status::Fail) {
+                eprintln!("  FAIL {:<16} {}", c.name, c.detail);
+            }
+            return Ok(ExitCode::from(1));
+        }
+        let rec = ServingRecord::from_claim(&claim)?;
+        let mut plan = enc.plan(&rec, &opts)?;
+        // What the checks could not settle goes into the plan itself.
+        for c in checks
+            .iter()
+            .filter(|c| matches!(c.status, Status::Warn | Status::Skip))
+        {
+            plan.warnings.push(format!("{}: {}", c.name, c.detail));
+        }
+        plan
+    };
+    emit(&plan, args)?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn emit(plan: &AttestationPlan, args: &crate::cli::AttestServingArgs) -> anyhow::Result<()> {
+    let mut json = serde_json::to_string_pretty(plan)?;
+    json.push('\n');
+    if let Some(out) = &args.out {
+        // Never overwrite: a plan that was reviewed must not change under it.
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(out)
+            .with_context(|| {
+                format!(
+                    "{} already exists or cannot be created; choose another path",
+                    out.display()
+                )
+            })?;
+        f.write_all(json.as_bytes())?;
+        print_text(plan);
+        println!("\nwrote {}", out.display());
+    } else if args.json {
+        print!("{json}");
+    } else {
+        print_text(plan);
+    }
+    Ok(())
+}
+
+fn print_text(p: &AttestationPlan) {
+    println!("plan       {} ({})", p.target, p.action.as_str());
+    if let Some(c) = &p.chain {
+        println!("chain      {} (id {})", c.name, c.id);
+    }
+    match (&p.action, &p.from) {
+        (PlanAction::RegisterSchema, _) => {
+            println!("send from  any wallet of yours (it pays the gas)")
+        }
+        (_, Some(f)) => println!("send from  {f}"),
+        (_, None) => println!("send from  the wallet that made the attestation"),
+    }
+    if let Some(t) = &p.to {
+        println!("send to    {t}");
+    }
+    if let Some(v) = &p.value {
+        println!("value      {v}");
+    }
+    if let Some(d) = &p.calldata {
+        println!("calldata   {d}");
+    }
+    if let Some(u) = &p.schema_uid {
+        println!("schema uid {u}");
+    }
+    if let Some(h) = &p.record_sha256 {
+        println!("record     {h}");
+    }
+    if let Some(h) = &p.claim_sha256 {
+        println!("claim      {h}");
+    }
+    if let Some(pl) = &p.payload {
+        println!(
+            "payload    {}",
+            serde_json::to_string(pl).unwrap_or_default()
+        );
+    }
+    println!("\nfields");
+    for f in &p.decoded {
+        println!("  {:<18} {}", f.name, f.value);
+    }
+    if !p.warnings.is_empty() {
+        println!("\nbefore you send");
+        for w in &p.warnings {
+            println!("  - {w}");
+        }
+    }
+    println!("\nsteps");
+    for (i, s) in p.steps.iter().enumerate() {
+        println!("  {}. {s}", i + 1);
+    }
+}
+
+/// `tensorseed check-attestation`.
+pub async fn check_attestation(
+    args: &crate::cli::CheckAttestationArgs,
+) -> anyhow::Result<ExitCode> {
+    let (enc, _) = encoder_for(&args.target)?;
+    let claim = load_claim(&args.claim)?;
+    let mut copies = Vec::new();
+    for p in &args.attestation {
+        copies.push(read_capped(p, "the attestation copy")?);
+    }
+    let revs = revocation_input(&args.revocations).await?;
+    let rep = tensorseed_attest::check_attestation(
+        enc.as_ref(),
+        &args.target,
+        &claim,
+        &revs,
+        &copies,
+        crate::signing::now_unix(),
+    )?;
+    if args.json {
+        println!("{}", serde_json::to_string_pretty(&rep)?);
+    } else {
+        print_report(&rep, &args.claim);
+    }
+    Ok(ExitCode::from(
+        u8::try_from(rep.verdict.exit_code()).unwrap_or(2),
+    ))
+}
+
+fn print_report(r: &AttestationReport, claim: &Path) {
+    println!("claim        {}", claim.display());
+    println!("  sha256     {}", r.claim_sha256);
+    if let Some(h) = &r.record_sha256 {
+        println!("  record     {h}");
+    }
+    println!("  target     {}\n", r.target);
+    print_checks(&r.checks);
+    println!();
+    match r.verdict {
+        Verdict::Pass => println!("result: pass; the attestation vouches for this claim"),
+        Verdict::Fail => println!("result: FAIL; do not rely on this attestation for this claim"),
+        Verdict::Inconclusive => {
+            println!("result: inconclusive; a revocation list could not be read in full")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls_are_refused_because_the_commands_are_offline() {
+        let e = read_capped(Path::new("https://example.com/claim.json"), "the claim")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("offline"), "{e}");
+    }
+}
