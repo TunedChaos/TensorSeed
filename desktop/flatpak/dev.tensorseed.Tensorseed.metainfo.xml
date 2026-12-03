@@ -96,6 +96,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.0" date="2026-12-03">
+      <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.0</url>
+      <description>
+        <p>Seller wallets and signed usage receipts:</p>
+        <ul>
+          <li>Claims can name a solana: seller wallet, signed with Ed25519</li>
+          <li>Signed usage receipts (ts.response-sig/2) next to the existing response signature</li>
+          <li>Stricter Ed25519 signature checks and updated cryptography dependencies</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.2" date="2026-11-15">
       <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.3.2</url>
       <description>

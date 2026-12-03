@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (0.4.0)
+## 0.4.0 (2026-12-03)
+
+0.4.0 adds tagged seller wallets and signed usage receipts, makes response
+signature checks stricter, and updates the cryptography dependencies.
 
 **Compatibility first.**
 
