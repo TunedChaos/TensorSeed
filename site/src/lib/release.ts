@@ -6,7 +6,7 @@
 // adds, removes, or renames a file, edit the lists below to match its
 // SHA256SUMS.
 
-export const VERSION = "0.3.2";
+export const VERSION = "0.4.0";
 
 export const REPO_URL = "https://github.com/TunedChaos/TensorSeed";
 export const TAG = `v${VERSION}`;
