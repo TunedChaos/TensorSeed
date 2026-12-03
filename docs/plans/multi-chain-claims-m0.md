@@ -151,8 +151,8 @@ same way: 1,008,246 bytes, gzip 385,582. That is 13,197 bytes more
 
 After M2 (usage receipts, plus the `ed25519-dalek` 3 and `k256` 0.14
 update that cleared the `cargo deny` advisories), built the same way:
-1,072,316 bytes, gzip 412,360. That is 64,070 bytes more than after M1
-(6.35 percent), and 26,778 bytes more gzipped.
+1,073,475 bytes, gzip 411,637. That is 65,229 bytes more than after M1
+(6.47 percent), and 26,055 bytes more gzipped. Accepted for 0.4.0.
 
 ## 5. EAS schema UID
 
