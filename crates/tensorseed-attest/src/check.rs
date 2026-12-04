@@ -42,7 +42,7 @@ pub struct EndpointRead {
     /// Scheme and host only. The path and query of an endpoint URL can hold
     /// a provider key, so they are never recorded.
     pub endpoint: String,
-    /// The block the answer was read at.
+    /// The block number the tag named on this node.
     pub block: u64,
 }
 
@@ -56,9 +56,11 @@ pub struct ChainRead {
     pub contract: String,
     /// The block tag asked for (`finalized`, `safe`, or `latest`).
     pub block_tag: String,
-    /// True when the tag is `finalized`: the answer is final on the chain.
+    /// True when the tag is `finalized` and the attestation was made
+    /// before that block, so its creation is final on the chain.
     pub finalized: bool,
-    /// Every node that answered, with the block it read at.
+    /// Every node that answered, with the block its tag named. State
+    /// (revocation, expiry) is read at the latest block.
     pub endpoints: Vec<EndpointRead>,
 }
 

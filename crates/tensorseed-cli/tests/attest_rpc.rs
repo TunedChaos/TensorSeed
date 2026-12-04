@@ -92,6 +92,7 @@ fn set_word(mut ret: Vec<u8>, i: usize, v: u64) -> Vec<u8> {
 struct Node {
     chain_id: u64,
     block: u64,
+    ts: u64,
     tags: bool,
     code: Vec<u8>,
     ret: Vec<u8>,
@@ -99,6 +100,8 @@ struct Node {
     huge: bool,
     redirect: Option<String>,
     methods: Arc<Mutex<Vec<String>>>,
+    /// The block parameter of every state read.
+    state_at: Arc<Mutex<Vec<String>>>,
 }
 
 impl Node {
@@ -106,6 +109,8 @@ impl Node {
         Self {
             chain_id: 8453,
             block: 100,
+            // After the golden attestation's time (1796290000).
+            ts: 1_796_290_100,
             tags: true,
             code: vec![0x60, 0x80, 0x60, 0x40],
             ret: golden_return("get_attestation_return"),
@@ -113,6 +118,7 @@ impl Node {
             huge: false,
             redirect: None,
             methods: Arc::default(),
+            state_at: Arc::default(),
         }
     }
 }
@@ -125,6 +131,12 @@ impl Respond for Node {
         let v: Value = serde_json::from_slice(&req.body).unwrap();
         let method = v["method"].as_str().unwrap().to_string();
         self.methods.lock().unwrap().push(method.clone());
+        if matches!(method.as_str(), "eth_getCode" | "eth_call") {
+            self.state_at
+                .lock()
+                .unwrap()
+                .push(v["params"][1].as_str().unwrap_or("?").to_string());
+        }
         let hexs = |b: &[u8]| json!(format!("0x{}", hex::encode(b)));
         let result = match method.as_str() {
             "eth_chainId" => json!(format!("0x{:x}", self.chain_id)),
@@ -136,7 +148,7 @@ impl Respond for Node {
                         "error": {"code": -32602, "message": "unknown block tag"}
                     }));
                 }
-                json!({"number": format!("0x{:x}", self.block)})
+                json!({"number": format!("0x{:x}", self.block), "timestamp": format!("0x{:x}", self.ts)})
             }
             "eth_getCode" => hexs(&self.code),
             "eth_call" if self.huge => json!(format!("0x{}", "00".repeat(1_100_000))),
@@ -212,6 +224,8 @@ async fn a_found_attestation_passes_and_matches_the_saved_copy() {
     assert_eq!(rep["read"]["block_tag"], "finalized");
     assert_eq!(rep["read"]["finalized"], true);
     assert_eq!(rep["read"]["endpoints"][0]["block"], 100);
+    // State is read at the latest block (nodes do not keep older state).
+    assert_eq!(node.state_at.lock().unwrap().clone(), ["latest", "latest"]);
     // The URL's key is in no output.
     assert!(!out(&o).contains(SECRET) && !err(&o).contains(SECRET));
     assert_eq!(rep["read"]["endpoints"][0]["endpoint"], srv.uri());
@@ -459,7 +473,7 @@ async fn endpoints_must_agree_and_agreement_is_reported() {
     );
     assert!(err(&o).contains(&c.uri()), "{}", err(&o));
     assert!(!err(&o).contains(SECRET));
-    // A node that is behind: all nodes are read at the lowest block.
+    // A node that is behind: the finality line is the older block.
     let mut behind = Node::good();
     behind.block = 90;
     let d = serve(&behind).await;
@@ -470,7 +484,8 @@ async fn endpoints_must_agree_and_agreement_is_reported() {
     );
     assert_eq!(code(&o), 0, "{}{}", out(&o), err(&o));
     let rep: Value = serde_json::from_slice(&o.stdout).unwrap();
-    assert_eq!(rep["read"]["endpoints"][0]["block"], 90);
+    assert_eq!(rep["read"]["endpoints"][0]["block"], 100);
+    assert_eq!(rep["read"]["endpoints"][1]["block"], 90);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -579,4 +594,49 @@ fn the_flags_go_together_and_the_offline_path_stays_offline() {
         "{}",
         err(&o)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attestation_that_is_not_final_yet_is_exit_two_unless_latest_is_asked() {
+    let e = env();
+    // The finalized block is older than the attestation (time 1796290000).
+    let mut n = Node::good();
+    n.ts = 1_796_289_000;
+    let srv = serve(&n).await;
+    let o = check(&e, "eas:base", &["--rpc", &srv.uri(), "--uid", UID]);
+    assert_eq!(code(&o), 2, "{}{}", out(&o), err(&o));
+    assert!(err(&o).contains("not final yet"), "{}", err(&o));
+    // The same time as the finalized block is not before it.
+    n.ts = 1_796_290_000;
+    let srv = serve(&n).await;
+    let o = check(&e, "eas:base", &["--rpc", &srv.uri(), "--uid", UID]);
+    assert_eq!(code(&o), 2);
+    // `latest` reads it, and says it is not final.
+    let o = check(
+        &e,
+        "eas:base",
+        &[
+            "--rpc",
+            &srv.uri(),
+            "--uid",
+            UID,
+            "--rpc-block",
+            "latest",
+            "--json",
+        ],
+    );
+    assert_eq!(code(&o), 0, "{}{}", out(&o), err(&o));
+    let rep: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(rep["read"]["finalized"], false);
+    // A missing attestation is exit 1 with a hint, not exit 2.
+    let mut m = Node::good();
+    m.ret = golden_return("get_attestation_return_missing");
+    let srv = serve(&m).await;
+    let o = check(
+        &e,
+        "eas:base",
+        &["--rpc", &srv.uri(), "--uid", UID, "--json"],
+    );
+    assert_eq!(code(&o), 1);
+    assert!(out(&o).contains("may not be final yet"), "{}", out(&o));
 }

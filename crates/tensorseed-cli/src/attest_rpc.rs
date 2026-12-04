@@ -5,10 +5,22 @@
 //! from one or more nodes the user names, then hand it to the same offline
 //! check as a saved copy.
 //!
-//! What is read is fixed: the chain id, a block number for the tag asked
-//! for, the code at the EAS address, optionally one transaction receipt,
-//! and one `getAttestation` call, all at one block. The pure decoding lives
-//! in `tensorseed-attest`; the network is only here and in [`crate::rpc`].
+//! What is read is fixed: the chain id, the block header for the tag asked
+//! for (`finalized` by default), the code at the EAS address, optionally
+//! one transaction receipt, and one `getAttestation` call. The pure
+//! decoding lives in `tensorseed-attest`; the network is only here and in
+//! [`crate::rpc`].
+//!
+//! State is read at the `latest` block, because public nodes do not keep
+//! state for older blocks (a `finalized` state read is refused with
+//! "historical state is not available"; the public Robinhood Chain node was
+//! observed doing exactly that). Finality is proved another way: the
+//! attestation's `time` is the timestamp of the block that made it, block
+//! timestamps never go backward, so an attestation made strictly before the
+//! tagged block's timestamp was made in a block that is at or before the
+//! tagged block. Its revoked or expired state is then as of the latest
+//! block, which is the state you want, and a revocation that is not final
+//! yet still counts (the safe direction).
 //!
 //! A problem with the chain read itself (no answer, wrong chain, nodes that
 //! disagree, a transaction that is not final) is an error, which the
@@ -95,7 +107,7 @@ pub async fn read_eas(req: &ReadRequest<'_>) -> Result<ChainResult> {
     let t = req.target;
 
     // 1. The chain, and one block number every node can serve.
-    let mut blocks = Vec::new();
+    let mut blocks: Vec<(u64, u64)> = Vec::new();
     for ep in eps {
         let id = client
             .call(ep, Method::ChainId, json!([]))
@@ -115,12 +127,15 @@ pub async fn read_eas(req: &ReadRequest<'_>) -> Result<ChainResult> {
             .await
         {
             Ok(v) if v.is_null() => None,
-            Ok(v) => Some(
-                v.get("number")
-                    .ok_or(RpcError::Malformed("the block has no number".into()))
-                    .and_then(rpc::quantity)
-                    .map_err(|e| node_err(ep, "block", &e))?,
-            ),
+            Ok(v) => {
+                let field = |k: &str| {
+                    v.get(k)
+                        .ok_or(RpcError::Malformed(format!("the block has no {k}")))
+                        .and_then(rpc::quantity)
+                        .map_err(|e| node_err(ep, "block", &e))
+                };
+                Some((field("number")?, field("timestamp")?))
+            }
             Err(RpcError::Node { .. }) => None,
             Err(e) => return Err(node_err(ep, "block", &e)),
         };
@@ -136,8 +151,18 @@ pub async fn read_eas(req: &ReadRequest<'_>) -> Result<ChainResult> {
         };
         blocks.push(b);
     }
-    let n = blocks.iter().copied().min().context("no endpoint given")?;
-    let at = json!(format!("0x{n:x}"));
+    // The oldest of the tagged blocks: the most cautious finality line.
+    let n = blocks
+        .iter()
+        .map(|b| b.0)
+        .min()
+        .context("no endpoint given")?;
+    let line = blocks
+        .iter()
+        .map(|b| b.1)
+        .min()
+        .context("no endpoint given")?;
+    let at = json!("latest");
 
     // 2. The attestation uid: given, or from the transaction's event.
     let uid = if let Some(tx) = req.tx {
@@ -197,16 +222,17 @@ pub async fn read_eas(req: &ReadRequest<'_>) -> Result<ChainResult> {
         Status::Pass,
         format!("every endpoint is chain {}", t.chain_id),
     )];
-    let read = ChainRead {
+    let mut read = ChainRead {
         chain_id: t.chain_id,
         contract: t.eas.clone(),
         block_tag: req.tag.into(),
-        finalized: req.tag == "finalized",
+        finalized: false,
         endpoints: eps
             .iter()
-            .map(|e| EndpointRead {
+            .zip(&blocks)
+            .map(|(e, b)| EndpointRead {
                 endpoint: e.label().into(),
-                block: n,
+                block: b.0,
             })
             .collect(),
     };
@@ -254,22 +280,6 @@ pub async fn read_eas(req: &ReadRequest<'_>) -> Result<ChainResult> {
     };
     let stop = code_check.status == Status::Fail;
     checks.push(code_check);
-    checks.push(if req.tag == "finalized" {
-        check(
-            "chain_block",
-            Status::Pass,
-            format!("read at finalized block {n}"),
-        )
-    } else {
-        check(
-            "chain_block",
-            Status::Warn,
-            format!(
-                "read at the {} block {n}, which is not final; a reorganization could change the answer",
-                req.tag
-            ),
-        )
-    });
     checks.push(if eps.len() > 1 {
         check(
             "nodes",
@@ -304,6 +314,38 @@ pub async fn read_eas(req: &ReadRequest<'_>) -> Result<ChainResult> {
     }
     agree("the attestation", &rets)?;
     let copy = eas::decode_get_attestation(&rets[0].1, &uid)?;
+    let made: u64 = serde_json::from_slice::<serde_json::Value>(&copy)
+        .ok()
+        .and_then(|v| v["time"].as_str().and_then(|s| s.parse().ok()))
+        .context("the decoded attestation has no time")?;
+    if made == 0 {
+        checks.push(check(
+            "chain_block",
+            Status::Warn,
+            "no attestation with that uid was found. If it was made in the last few minutes it may not be final yet; try --rpc-block latest (not final) or wait, then run again",
+        ));
+    } else if req.tag == "latest" {
+        checks.push(check(
+            "chain_block",
+            Status::Warn,
+            "read at the latest block, which is not final; a reorganization could change the answer",
+        ));
+    } else if made >= line {
+        bail!(
+            "the attestation was made at {made}, which is not before the {} block's time {line} (block {n}), so it is not final yet. Wait a few minutes and run again, or use --rpc-block latest (a latest answer is not final)",
+            req.tag
+        );
+    } else {
+        read.finalized = req.tag == "finalized";
+        checks.push(check(
+            "chain_block",
+            Status::Pass,
+            format!(
+                "the attestation was made before the {} block {n} (time {line}), so its creation is final; revoked and expired status is as of the latest block",
+                req.tag
+            ),
+        ));
+    }
     Ok(ChainResult {
         copy: Some(copy),
         read,
