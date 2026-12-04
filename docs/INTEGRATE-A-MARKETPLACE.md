@@ -17,7 +17,7 @@ Every command, field, header, and path below was checked against the
 code, and the example outputs come from real runs against the official
 catalog and a llama.cpp seller behind `serve-inference --sign`. Formats
 are versioned `/1` and may still change before 1.0. Ideas that are not
-built yet are listed under [Planned](#13-planned-not-in-041).
+built yet are listed under [Planned](#13-planned-not-in-042).
 
 Tensorseed has no marketplace code, holds no wallet keys, and has no
 dependency on any payment rail. You keep listings, routing, billing,
@@ -41,7 +41,7 @@ Contents:
 10. [Security notes](#10-security-notes)
 11. [Integration checklist](#11-integration-checklist)
 12. [Reference: exit codes and limits](#12-reference-exit-codes-and-limits)
-13. [Planned (not in 0.4.1)](#13-planned-not-in-041)
+13. [Planned (not in 0.4.1)](#13-planned-not-in-042)
 14. [Appendix: writing an encoder](#appendix-writing-an-encoder)
 
 ## 1. What you can verify, and what you cannot
@@ -53,7 +53,7 @@ Contents:
 | Did the seller (and optionally the seller's wallet) put their name to that claim? | Yes | `claim_sha256` and an optional EIP-191 wallet signature ([4.3](#43-the-canonical-hash-claim_sha256), [4.4](#44-the-wallet-signature)) |
 | Did this specific answer come from the holder of the claim's response key, unmodified? | Yes | Ed25519 signed responses ([section 5](#5-verify-signed-responses)) |
 | Does the live endpoint behave like those weights? | Statistically, on rare challenges | Logprob spot challenges with tolerances ([section 6](#6-run-logprob-spot-challenges)) |
-| Did the seller wallet make a public on-chain statement that matches this claim? | Optional | `check-attestation` against a saved copy ([4.9](#49-on-chain-attestations-041-optional), 0.4.1). It is a statement by the wallet, not proof of which weights are running |
+| Did the seller wallet make a public on-chain statement that matches this claim? | Optional | `check-attestation` against a saved copy, or read from a node you choose with `--rpc` ([4.9](#49-on-chain-attestations-041-optional), 0.4.1 and 0.4.2). It is a statement by the wallet, not proof of which weights are running |
 | Is every request served by those weights, all the time? | No | Nothing short of hardware attestation can show that, and Tensorseed 0.4.1 has none |
 | Is the publisher of a catalog honest? | No | A catalog proves what *that* publisher signed. Trust in the files comes from the recorded Hugging Face commit and hashes, which anyone can re-check against the Hub |
 | Is a license safe for your use? | No | The commercial serving mark is derived from the license id only and is **not legal advice** |
@@ -941,7 +941,11 @@ listed base URL. The rest are yours:
   uses `https`. Fetch the claim from that URL's well-known path, not
   from a URL the seller gives separately.
 - `served_model_id` equals the model id in the listing and appears in
-  the endpoint's `/v1/models`.
+  the endpoint's `/v1/models`. **0.4.2:** `check-claim --check-models`
+  reads `{public_base_url}/models` and checks the claim's id against it
+  (or `--models-file <path>` against a list you already have, such as your
+  listing), in a separate `models` section that never changes the claim
+  verdict. See "Checking the model list" below.
 - `logprobs` is `required` if the listing is to be spot checked.
 - The claim stays the same. Re-fetch it on your health check schedule.
   A new `claim_sha256` means a new statement (a new file, model id,
@@ -956,6 +960,44 @@ listed base URL. The rest are yours:
   ([4.9](#49-on-chain-attestations-041-optional)). It is optional extra
   evidence; if you look at one, run `check-attestation` and treat either
   kind of revocation as revoked.
+
+**Checking the model list (0.4.2).** `check-claim` can compare the claim's
+`served_model_id` with what the endpoint lists:
+
+| Flag | Meaning |
+|---|---|
+| `--check-models` | GET `{public_base_url}/models` and look for `served_model_id` (exact, case sensitive) |
+| `--models-file <path>` | Compare with a list you already have (an OpenAI style `{"data":[{"id":...}]}` document, or an array of ids). No network |
+| `--require-models` | Make a list that could not be read exit 2 |
+| `--api-key-env <VAR>` | The endpoint's own key, from this environment variable, sent as a bearer token only to the claim's origin and only over `https` |
+
+The result is a `models` object in the `--json` report (`status`,
+`source`, `listed` with the first 50 ids, `listed_total`, `message`),
+printed on its own `models:` line in text, and present only when you ask
+for it. The report's `verdict` and `checks` are exactly what they are
+without the flag.
+
+| `models.status` | Meaning | Exit code |
+|---|---|---|
+| `match` | the id is in the list | as the claim result |
+| `mismatch` | the list was read and the id is not in it (a case-only or path or alias near match is named) | 1 |
+| `inconclusive` | not reachable, timed out, not 200 (a 401 or 403 asks for `--api-key-env`), not JSON, or too large | as the claim result; 2 with `--require-models` |
+
+A down endpoint never turns a passing claim into a failing one. Limits to
+know: a seller can make `/models` say anything, and some runtimes list a
+file path or an alias instead of the served id (such a claim should use the
+id the runtime lists). It finds a stale or misconfigured listing; it does
+not prove which weights run, which `check-endpoint` challenges do.
+
+The claim names the URL, and a marketplace may run this on a server, so the
+fetch is built not to reach your own network: a host that is an address
+literal or resolves (checked at connect time, for every address) to a
+loopback, private, link-local, shared, or other non-public address is
+refused; no redirect leaves the origin; no proxy is used (behind one, use
+`--models-file`); it takes at most 10 seconds and 1 MiB. It is not fetched
+for a claim that failed `public_url`. The key goes only to a claim that is
+proven to belong to the endpoint (fetched from its well-known path, or
+matched with `--expect-url`) and never over `http`; it is never printed.
 
 ### 4.7 License marks a marketplace should act on
 
@@ -1071,9 +1113,10 @@ that only the `seller_wallet` could send, and it can be withdrawn. It is
 **optional evidence**: a claim is checked, listed, and trusted without
 one, no chain is needed to run `check-claim`, and nothing in Tensorseed
 depends on a payment rail or a token. Tensorseed builds the data for the
-seller's wallet to send and checks a saved copy of the result. It holds no
-key, reads no key file, sends nothing, and needs no network for either
-step.
+seller's wallet to send and checks a copy of the result. It holds no
+key, reads no key file, and sends nothing. Neither step needs a network
+unless you pass `--rpc` (0.4.2), which reads from a node you name and only
+reads.
 
 | Command | What it does |
 |---|---|
@@ -1082,6 +1125,7 @@ step.
 | `tensorseed attest-serving <claim.json> --target <t> --revoke <uid>` | The plan to revoke an attestation the seller made (allowed for an expired or revoked claim) |
 | `tensorseed attest-serving --target <t> --register-schema` | The one-time schema registration, for a deployment that does not have the Tensorseed schema yet |
 | `tensorseed check-attestation <claim.json> --target <t> --attestation <copy.json>` | Offline: compares a saved copy of an attestation with the claim. The claim must be signed by its `seller_wallet` |
+| `tensorseed check-attestation <claim.json> --target <t> --rpc <url> --uid <uid>` (or `--tx <hash>`) | 0.4.2, EAS only: reads the attestation from a JSON-RPC node you choose instead of a saved copy, then runs the same checks (see "Reading from a node" below) |
 
 **The record.** A claim becomes a neutral `ts.serving-record/1`, derived
 by code and never typed by hand. `record_sha256` is the SHA-256 of its
@@ -1107,10 +1151,18 @@ it against `claim_sha256`.
 
 **Targets.** `eas:base` and `eas:base-sepolia` use the documented
 deployments of the Ethereum Attestation Service on Base and its public test
-network (the test network is where to try a plan first). The bare `eas`
-target works for any deployment the seller has confirmed, and only with
-`--chain-id`, `--eas`, and `--schema-registry`; there is no default for any
-other chain. The `json` target prints the record as canonical JSON for chains
+network (the test network is where to try a plan first). `eas:robinhood-3p`
+(0.4.2) is the Ethereum Attestation Service on Robinhood Chain (chain id
+4663), which is **a third-party deployment** of the official EAS 1.4.0
+contracts, not an EAS Foundation deployment and not run by Tensorseed. Its
+code was compared with the official source and is pinned by hash, every
+plan for it carries a warning that says so, and `check-attestation --rpc`
+fails if the code at the address is anything else. The schema is registered
+there once by whoever first needs it (`attest-serving --register-schema`).
+The bare `eas` target works for any deployment the seller has confirmed, and
+only with `--chain-id`, `--eas`, and `--schema-registry`; there is no
+default for any other chain, and it is the route for a test network that has
+no preset. The `json` target prints the record as canonical JSON for chains
 and services where the sender wraps the data with their own tooling. It is the
 only non-EVM path, and it encodes nothing chain specific.
 
@@ -1213,6 +1265,73 @@ result: pass; the attestation vouches for this claim
 status is 0 for pass, 1 for fail, and 2 for inconclusive (a revocation list
 could not be read in full) or an error.
 
+**Reading from a node (0.4.2, optional).** Instead of saving a copy, point
+`check-attestation` at a JSON-RPC node and give it what the seller sent next
+to the claim: the attestation UID, or the hash of the transaction that made
+it (EAS has no lookup by claim hash).
+
+```sh
+tensorseed check-attestation claim.json --target eas:base \
+  --rpc https://node-a.example/KEY --rpc https://node-b.example/KEY --uid 0x...
+```
+
+| Flag | Meaning |
+|---|---|
+| `--rpc <url>` | A JSON-RPC node. Repeat it: every endpoint must give the same answer, or the run is inconclusive |
+| `--uid <uid>` | The attestation UID, `0x` and 64 hex |
+| `--tx <hash>` | The transaction that made it; the UID comes from its one `Attested` event for the Tensorseed schema, emitted by the target's EAS contract (a batch needs `--uid`) |
+| `--rpc-block <tag>` | `finalized` (the default), `safe`, or `latest` |
+| `--chain-id`, `--eas` | For the bare `eas` target: the chain and the contract (no registry is needed to read) |
+
+`--rpc` and `--attestation` are alternatives, and `--rpc` needs `--uid` or
+`--tx`. Without `--rpc` nothing is read from a node, as before.
+
+What it does:
+
+1. Each endpoint must report the chain id of the target, or the run stops
+   (a wrong-chain URL is the usual mistake).
+2. The code at the EAS address must exist. For a pinned deployment
+   (`eas:robinhood-3p`) its keccak-256 must equal the pin, or the check
+   `contract_code` fails and the attestation is not read. For the official
+   predeploys the check passes on code present, and for a bare `eas` target
+   it is a warning that the deployment is not pinned.
+3. It calls `getAttestation(uid)` and decodes the answer with a strict ABI
+   decoder (the bytes must be the canonical encoding, and a record that
+   names another UID than the one asked for is refused). The decoded record
+   goes through the same checks as a saved copy.
+4. **Finality.** State is read at the latest block, because public nodes
+   do not keep state for older blocks (the public Robinhood Chain node
+   refuses a state read at a finalized block). An attestation's `time` is
+   the timestamp of the block that made it and block timestamps do not go
+   backward, so an attestation made strictly before the `finalized` block's
+   timestamp was made in a final block. Revocation and expiry are as of the
+   latest block, and a revocation that is not final still counts. An
+   attestation that is not final yet is exit 2 with the time to wait.
+   `--rpc-block latest` reads anyway and says in the report that it is not
+   final.
+
+The report adds a `read` section (additive to `ts.attestation-check/1`,
+absent for a saved copy) with the chain id, the contract, the block tag,
+whether the creation was proved final, and each endpoint by scheme and host
+with the block its tag named, and the checks `chain_id`, `contract_code`,
+`nodes`, and `chain_block`.
+
+The client can only read. Its methods are `eth_chainId`,
+`eth_getBlockByNumber` (to turn a tag into a block), `eth_getCode`,
+`eth_call`, and `eth_getTransactionReceipt`, and nothing that signs, sends,
+or subscribes can be built. The URL may hold a provider key; it is never
+printed, logged, or written (reports and errors show only `scheme://host`),
+and it must be `https`, or `http` to this machine. A response over 1 MiB, a
+redirect to another scheme, host, or port, and a request over 15 seconds are
+refused. A node can lie. One endpoint works, with a warning; for anything
+that gates money, pass two independent endpoints or use your own node.
+
+Exit codes: 0 pass, 1 a check failed (including a missing, revoked, or
+expired attestation, no contract, or a pin mismatch), 2 the chain could not
+be read or read consistently (a bad URL, no answer, the wrong chain, nodes
+that disagree, a transaction or attestation that is not final yet). Errors
+of that kind print `error: ...` on standard error and no report.
+
 **What a marketplace may and must not infer.**
 
 - It may treat a passing attestation as a public, timestamped statement by
@@ -1224,9 +1343,10 @@ could not be read in full) or an error.
   the seller, like the claim itself. It does not show which weights are
   running, and a seller can attest a claim and then serve something else.
 - It must treat a revoked or expired attestation as inactive at once, and
-  re-check on your usual schedule. Chain details such as finality, reorgs,
-  and indexer lag are yours to handle; Tensorseed reports only what is in
-  the copy you give it.
+  re-check on your usual schedule. With a saved copy, chain details such as
+  finality, reorgs, and indexer lag are yours to handle; Tensorseed reports
+  only what is in the copy you give it. With `--rpc` it also checks that the
+  attestation's creation is final (see above).
 - It must not require an attestation to list a seller unless its own terms
   say so. Claims without one stay valid.
 - There is nothing secret or personal in a record: it holds the same facts
@@ -2380,8 +2500,8 @@ any label. Claims expire only when you stop accepting them, and a pass
 today says nothing about tomorrow, so downgrade on stale evidence.
 
 None of these tiers proves that every answer came from the claimed
-weights. That needs hardware attestation, which 0.4.1 does not have
-([section 13](#13-planned-not-in-041)).
+weights. That needs hardware attestation, which 0.4.2 does not have
+([section 13](#13-planned-not-in-042)).
 
 ## 8. Health checks, `/v1/models`, and upstream keys
 
@@ -2504,8 +2624,8 @@ weights. That needs hardware attestation, which 0.4.1 does not have
 |---|---|---|---|
 | `verify-response` | valid | invalid or unsigned, or no receipt with `--require-receipt` | error (for example the claim does not verify) |
 | `check-endpoint` | pass | fail | inconclusive, unsupported, or an error that prevents a verdict |
-| `check-claim` (0.3.1) | every check passed (warnings allowed) | any check failed | the claim, the catalog, or the seller's revocation list could not be read (`inconclusive`), or a `--revocations` list could not be read |
-| `check-attestation` (0.4.1) | every check passed (warnings allowed) | any check failed | a revocation list could not be read in full (`inconclusive`), or an error (an unreadable or malformed file, an unknown target) |
+| `check-claim` (0.3.1) | every check passed (warnings allowed) | any check failed, or with `--check-models` or `--models-file` (0.4.2) the model list does not list the id | the claim, the catalog, or the seller's revocation list could not be read (`inconclusive`), a `--revocations` list could not be read, or with `--require-models` the model list could not be read |
+| `check-attestation` (0.4.1) | every check passed (warnings allowed) | any check failed | a revocation list could not be read in full (`inconclusive`), or an error (an unreadable or malformed file, an unknown target); with `--rpc` (0.4.2) also a bad URL, no answer, the wrong chain, nodes that disagree, or an attestation that is not final yet |
 | `attest-serving` (0.4.1) | plan printed | the claim failed its checks (no plan) | error (bad option, unreadable file, a claim that cannot be attested, an existing `--out` file) |
 | `calibrate-reference` (0.3.1) | calibrated copy written | error | |
 | `revoke-claim` (0.3.1) | revocation written (or message printed) | error | |
@@ -2527,28 +2647,33 @@ weights. That needs hardware attestation, which 0.4.1 does not have
 | `seller_wallet` | 128 bytes; a `solana:` address decodes to exactly 32 bytes (0.4.0) |
 | Attestation record text fields | 1024 bytes each (0.4.1) |
 | Claim or attestation copy read by `attest-serving` and `check-attestation` | 4 MiB, files only (0.4.1) |
+| `check-attestation --rpc` (0.4.2) | https only (http to this machine), 15 s per request, 1 MiB per answer, at most 2 redirects and none to another scheme, host, or port |
+| `check-claim --check-models` (0.4.2) | 10 s, 1 MiB, at most 10,000 listed ids, at most 3 redirects and none to another origin, no proxy, no non-public address |
 | Wallet signature input | 256 bytes; `solana:` signatures as 128 hex, padded base64, or base58, stored as 128 lowercase hex (0.4.0) |
 
-## 13. Planned (not in 0.4.1)
+## 13. Planned (not in 0.4.2)
 
-Not in 0.4.1. Design notes are in
+Not in 0.4.2. Design notes are in
 [verified-serving.md](plans/verified-serving.md); none of this has a
 release date.
 
 - **Stake and bonded identities**, so a claim can be tied to more than a
   wallet's statement. (On-chain serving attestations shipped in 0.4.1,
   [4.9](#49-on-chain-attestations-041-optional).)
-- **`check-attestation --rpc`**: fetch the attestation with a read-only
-  call instead of a saved copy.
+- **A Solana attestation encoder** (the Solana Attestation Service),
+  planned for 0.4.3. (`check-attestation --rpc` for EAS and the
+  third-party Robinhood Chain target shipped in 0.4.2,
+  [4.9](#49-on-chain-attestations-041-optional).)
 - **Evidence bundles and dispute tooling** (`ts.challenge-evidence/1`
   and a full generation dispute mode for `check-endpoint`).
 - **Tolerance data from GPUs and vLLM.** The 0.3.1 calibration numbers
   come from one CPU host running llama.cpp. `calibrate-reference` works
   against any engine, but no published per-quantization defaults exist
   for GPUs yet.
-- **`check-claim` against the listing.** It does not compare
-  `served_model_id` with `/v1/models` or your listing, and it does not
-  store results; schedule it with your health checks.
+- **Stored results for `check-claim`.** It compares `served_model_id` with
+  `/v1/models` or your listing since 0.4.2 (`--check-models`,
+  [4.6](#46-listing-checks)), but it does not store results; schedule it
+  with your health checks.
 - **Hardware attestation** (confidential computing) to show which
   weights produced each answer.
 

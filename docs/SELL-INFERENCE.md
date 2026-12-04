@@ -532,6 +532,14 @@ you. Tensorseed never holds your wallet key or any marketplace key.
    is 0 when every check passes. Details:
    [INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#45-match-the-claim-to-a-catalog-you-trust).
 
+   Since 0.4.2 you can also add `--check-models`. It reads your
+   `/v1/models` and checks that it lists the `--model-id` you put in the
+   claim, exactly (a marketplace may do the same). Some runtimes list a
+   file path or an alias rather than the id you serve; if it reports a
+   mismatch, change the claim to the id your runtime lists, or set the
+   runtime's served name. The result is a separate line and never changes
+   whether the claim itself passes.
+
 5. When you stop serving, or replace the claim, revoke the old one so
    buyers stop trusting it:
 
@@ -655,7 +663,7 @@ pnpm add @tensorseed/verify
 See [INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#56-verify-in-javascript)
 for a usage example.
 
-### Publish an attestation (optional, 0.4.1)
+### Publish an attestation (optional, 0.4.1 and 0.4.2)
 
 A signed claim is enough to list. If you also want a public, timestamped
 statement from your wallet that the claim exists, which you can withdraw
@@ -687,6 +695,14 @@ JSON and run:
 tensorseed check-attestation served-weights.json \
   --target eas:base-sepolia --attestation attestation.json
 ```
+
+Since 0.4.2 you can skip the saved copy and read the attestation from a
+node you choose, with the UID (or the transaction hash) from the explorer:
+`--rpc <url> --uid <uid>`. Pass `--rpc` twice with independent nodes if a
+marketplace will rely on the answer. A node URL that holds a provider key
+is never printed. The target `eas:robinhood-3p` is a third-party
+deployment of the official contracts on Robinhood Chain, not run by
+Tensorseed; its plans say so, and the code at its address is pinned.
 
 When you stop serving or replace the claim, revoke both: `revoke-claim`
 withdraws the claim, and `tensorseed attest-serving served-weights.json

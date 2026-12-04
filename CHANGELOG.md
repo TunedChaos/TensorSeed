@@ -1,5 +1,77 @@
 # Changelog
 
+## Unreleased
+
+0.4.2 reads attestations straight from a node, checks a claim's model id
+against the endpoint's model list, lists Windows ARM64 installers in the
+update feed, and adds a labeled preset for a third-party deployment on
+Robinhood Chain. The Solana attestation encoder is planned for 0.4.3.
+
+**Compatibility first.**
+
+- No existing format changes. Claims, `claim_sha256`, response signatures,
+  receipts, revocation lists, the serving record, the EAS schema (and its
+  UID), and the attestation plan are exactly as in 0.4.1.
+- `ts.claim-check/1` and `ts.attestation-check/1` each gain one optional
+  field (`models`, `read`) that is absent unless you ask for the new
+  behavior, so a 0.4.1 reader sees the same documents as before.
+- The offline path stays the default. `check-attestation` makes no network
+  call without `--rpc`, and `check-claim` makes none beyond what it did
+  without `--check-models`. `tensorseed-attest`, `tensorseed-verify`, and
+  the WebAssembly bundle gain no network, wallet, or signing dependency.
+
+### Added
+
+- `tensorseed check-attestation --rpc <url> --uid <uid>` (or `--tx <hash>`):
+  read an EAS attestation from a JSON-RPC node you choose instead of a saved
+  copy, then run the same checks. The nodes (repeat `--rpc`) must agree; the
+  chain id must match the target; the contract must have code, and the code
+  must equal the pinned hash for a pinned target. State is read at the latest
+  block and finality is proved from block time: the attestation must have
+  been made before the `finalized` block (`--rpc-block safe` or `latest` to
+  relax it, and `latest` is reported as not final). The client can only read
+  (five fixed methods), accepts `https` or loopback `http`, caps answers at
+  1 MiB, refuses redirects to another origin, and never prints the URL (it
+  may hold a provider key). A problem with the chain read is exit 2 with an
+  error; a missing, revoked, or expired attestation, no contract, or a pin
+  mismatch is exit 1. The report gains a `read` section.
+- `eas:robinhood-3p`: the Ethereum Attestation Service on Robinhood Chain
+  (4663), **a third-party deployment** of the official EAS 1.4.0 contracts.
+  Every plan for it says so, and its two code hashes are pinned. The schema
+  is not registered there yet; `attest-serving --register-schema -t
+  eas:robinhood-3p` prints the registration. Use the bare `eas` target for
+  any other chain.
+- `tensorseed check-claim --check-models` (and `--models-file <path>`,
+  `--require-models`, `--api-key-env <VAR>`): compare the claim's
+  `served_model_id` with the endpoint's model list in a separate `models`
+  section that never changes the claim verdict. A mismatch exits 1; an
+  endpoint that cannot be read is `inconclusive` and exits 2 only with
+  `--require-models`. The fetch refuses loopback, private, and other
+  non-public addresses at connect time, redirects to another origin, and
+  proxies, and sends a key only over `https` and only to an endpoint the
+  claim is proven to belong to.
+- `scripts/make-latest-json --nsis-arm64 --msi-arm64`: Windows ARM64
+  installers get `windows-aarch64-nsis` and `windows-aarch64-msi` entries in
+  `latest.json` (both flags or neither; an x64 file name given as ARM64 is
+  refused). Desktop needs no change. A 0.4.1 ARM64 install sees the update
+  once a release lists these entries.
+- `scripts/vectors/check-pins.mjs`: compares the pinned third-party code
+  hashes with the chain (read only, run by hand before a release), and
+  golden vectors for `getAttestation` from independent libraries.
+
+### Changed
+
+- `docs/RELEASING.md`: sign five Desktop files, check five platform keys in
+  `latest.json`, re-verify the pins, and test an ARM64 in-place update
+  before including the ARM64 entries.
+- The offline commands' error for a URL now says they are offline unless
+  `--rpc` is passed.
+
+### Not in this release
+
+- The Solana Attestation Service encoder (`sas:*`). The research and design
+  are in `docs/plans/0.4.2.md` for 0.4.3.
+
 ## 0.4.1 (2026-12-03)
 
 0.4.1 adds optional on-chain attestations for serving claims: a command
