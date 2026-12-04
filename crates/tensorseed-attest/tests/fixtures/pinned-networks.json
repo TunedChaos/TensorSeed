@@ -1,0 +1,14 @@
+{
+  "note": "The pinned third-party deployments, as Tensorseed embeds them (crates/tensorseed-attest/src/eas.rs). A test keeps this file equal to the code; scripts/vectors/check-pins.mjs compares it with the chain. Code hashes are keccak-256 of the deployed runtime bytes.",
+  "networks": [
+    {
+      "name": "robinhood-3p",
+      "chain_id": 4663,
+      "eas": "0x7d70441Bb10AcE5d9771dc0b6205D89ddf63205B",
+      "schema_registry": "0xdd7521Ba10773e556Defa6D6c133cB2F663b5c26",
+      "eas_code_hash": "0xc06be07735e6b623c2db0a8cec9b0afed270b048e978bed806d112b62f6e0bee",
+      "registry_code_hash": "0x492735ebe7225ab9b36a21fea31b3802e710edbe3e1db836a2a7d315137a86ec",
+      "public_rpc": "https://rpc.mainnet.chain.robinhood.com"
+    }
+  ]
+}

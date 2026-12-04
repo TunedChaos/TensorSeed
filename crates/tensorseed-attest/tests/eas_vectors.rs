@@ -1018,3 +1018,37 @@ fn the_third_party_preset_is_pinned_and_says_so() {
             .is_none()
     );
 }
+
+#[test]
+fn the_pinned_networks_fixture_equals_the_code() {
+    let f = read_json("tests/fixtures/pinned-networks.json");
+    let pinned: Vec<&eas::Network> = eas::NETWORKS
+        .iter()
+        .filter(|n| n.eas_code_hash.is_some() || n.registry_code_hash.is_some())
+        .collect();
+    let rows = f["networks"].as_array().unwrap();
+    assert_eq!(rows.len(), pinned.len());
+    for (row, net) in rows.iter().zip(pinned) {
+        assert_eq!(row["name"], net.name);
+        assert_eq!(row["chain_id"], net.chain_id);
+        assert_eq!(row["eas"], net.eas);
+        assert_eq!(row["schema_registry"], net.schema_registry);
+        assert_eq!(row["eas_code_hash"].as_str(), net.eas_code_hash);
+        assert_eq!(row["registry_code_hash"].as_str(), net.registry_code_hash);
+        assert!(net.third_party);
+        for h in [net.eas_code_hash, net.registry_code_hash]
+            .into_iter()
+            .flatten()
+        {
+            assert!(h.len() == 66 && h[2..].bytes().all(|b| b.is_ascii_hexdigit()));
+        }
+    }
+    // Every third-party entry is pinned.
+    for n in eas::NETWORKS.iter().filter(|n| n.third_party) {
+        assert!(
+            n.eas_code_hash.is_some() && n.registry_code_hash.is_some(),
+            "{}",
+            n.name
+        );
+    }
+}
