@@ -77,3 +77,4 @@ desktop.ini
 /desktop/dist/
 /desktop/src-tauri/target/
 /desktop/src-tauri/gen/schemas/
+__pycache__/
