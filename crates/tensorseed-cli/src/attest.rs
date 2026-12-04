@@ -2,9 +2,12 @@
 // Copyright 2026 Tuned Chaos
 
 //! `tensorseed attest-serving` and `tensorseed check-attestation`
-//! (docs/plans/multi-chain-claims.md, section 5.3). Both are offline: they
-//! read files, build or check data, and print. Neither reads a key file,
-//! contacts a chain, or needs a token.
+//! (docs/plans/multi-chain-claims.md, section 5.3). Both are offline by
+//! default: they read files, build or check data, and print. Neither reads
+//! a key file or needs a token, and neither ever sends a transaction.
+//! `check-attestation --rpc` is the one opt-in exception: it reads the
+//! attestation from a node the user names (see [`crate::attest_rpc`]) and
+//! only reads.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -27,7 +30,7 @@ fn read_capped(p: &Path, what: &str) -> anyhow::Result<Vec<u8>> {
     let name = p.to_string_lossy();
     if name.starts_with("http://") || name.starts_with("https://") {
         bail!(
-            "{what} must be a file: these commands are offline. Save it first (for example with curl) and pass the file"
+            "{what} must be a file: these commands are offline unless you pass --rpc. Save it first (for example with curl) and pass the file"
         );
     }
     let meta = std::fs::metadata(p).with_context(|| format!("reading {name}"))?;
@@ -208,18 +211,63 @@ fn print_text(p: &AttestationPlan) {
     }
 }
 
+/// Read the attestation named by `--uid` or `--tx` from the `--rpc` nodes.
+async fn read_chain(
+    args: &crate::cli::CheckAttestationArgs,
+    mut opts: tensorseed_attest::EncodeOptions,
+) -> anyhow::Result<crate::attest_rpc::ChainResult> {
+    if !args.target.starts_with("eas") {
+        bail!(
+            "--rpc reads an EAS attestation; the {} target has no chain to read",
+            args.target
+        );
+    }
+    opts.chain_id = args.chain_id;
+    opts.eas.clone_from(&args.eas);
+    let target = tensorseed_attest::eas::rpc_target(&opts)?;
+    let endpoints = args
+        .rpc
+        .iter()
+        .map(|s| crate::rpc::Endpoint::parse(s))
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    crate::attest_rpc::read_eas(&crate::attest_rpc::ReadRequest {
+        target: &target,
+        endpoints: &endpoints,
+        uid: args.uid.as_deref(),
+        tx: args.tx.as_deref(),
+        tag: &args.rpc_block,
+    })
+    .await
+}
+
 /// `tensorseed check-attestation`.
 pub async fn check_attestation(
     args: &crate::cli::CheckAttestationArgs,
 ) -> anyhow::Result<ExitCode> {
-    let (enc, _) = encoder_for(&args.target)?;
+    let (enc, opts) = encoder_for(&args.target)?;
     let claim = load_claim(&args.claim)?;
     let mut copies = Vec::new();
     for p in &args.attestation {
         copies.push(read_capped(p, "the attestation copy")?);
     }
+    let mut chain = None;
+    if !args.rpc.is_empty() {
+        // A problem with the chain read itself (a bad URL, no answer, the
+        // wrong chain, nodes that disagree, a transaction that is not
+        // final) is not a verdict about the claim: exit 2.
+        match read_chain(args, opts).await {
+            Ok(r) => {
+                copies.extend(r.copy.clone());
+                chain = Some(r);
+            }
+            Err(e) => {
+                eprintln!("error: {e:#}");
+                return Ok(ExitCode::from(2));
+            }
+        }
+    }
     let revs = revocation_input(&args.revocations).await?;
-    let rep = tensorseed_attest::check_attestation(
+    let mut rep = tensorseed_attest::check_attestation(
         enc.as_ref(),
         &args.target,
         &claim,
@@ -227,6 +275,16 @@ pub async fn check_attestation(
         &copies,
         crate::signing::now_unix(),
     )?;
+    if let Some(c) = chain {
+        if c.copy.is_none() {
+            for k in &mut rep.checks {
+                if k.name == "attestation" {
+                    k.detail = "not read: the contract check failed".into();
+                }
+            }
+        }
+        rep.add_chain_read(c.read, c.checks);
+    }
     if args.json {
         println!("{}", serde_json::to_string_pretty(&rep)?);
     } else {
@@ -243,7 +301,19 @@ fn print_report(r: &AttestationReport, claim: &Path) {
     if let Some(h) = &r.record_sha256 {
         println!("  record     {h}");
     }
-    println!("  target     {}\n", r.target);
+    println!("  target     {}", r.target);
+    if let Some(c) = &r.read {
+        let from: Vec<&str> = c.endpoints.iter().map(|e| e.endpoint.as_str()).collect();
+        let block = c.endpoints.first().map_or(0, |e| e.block);
+        println!(
+            "  read       chain {} contract {} at {} block {block} from {}",
+            c.chain_id,
+            c.contract,
+            c.block_tag,
+            from.join(", ")
+        );
+    }
+    println!();
     print_checks(&r.checks);
     println!();
     match r.verdict {

@@ -1194,7 +1194,8 @@ pub struct AttestServingArgs {
     /// The claim file to attest (a `ts.served-weights/1` document).
     #[arg(value_name = "CLAIM", required_unless_present_any = ["list_targets", "register_schema"])]
     pub claim: Option<PathBuf>,
-    /// Where to publish: `eas:base`, `eas:base-sepolia`, `eas` (with
+    /// Where to publish: `eas:base`, `eas:base-sepolia`, `eas:robinhood-3p`,
+    /// `eas` (with
     /// `--chain-id`, `--eas`, and `--schema-registry`), or `json`. See
     /// `--list-targets`.
     #[arg(
@@ -1239,18 +1240,58 @@ pub struct AttestServingArgs {
 
 /// `check-attestation` arguments.
 #[derive(Debug, Args)]
+#[command(group(
+    clap::ArgGroup::new("chain_ref").args(["uid", "tx"]).multiple(false)
+))]
 pub struct CheckAttestationArgs {
     /// The claim file the attestation should vouch for.
     #[arg(value_name = "CLAIM")]
     pub claim: PathBuf,
-    /// The target the attestation was made for (`eas:base`, `eas`, `json`).
+    /// The target the attestation was made for (`eas:base`,
+    /// `eas:robinhood-3p`, `eas` with `--chain-id` and `--eas`, or `json`).
     #[arg(long, short = 't', value_name = "TARGET")]
     pub target: String,
     /// A saved copy of the attestation (JSON file). Repeat it to include
     /// the seller's other attestations, so a second live one for the same
-    /// endpoint and model id is reported.
-    #[arg(long, required = true, value_name = "FILE")]
+    /// endpoint and model id is reported. Without it, read the attestation
+    /// from a node with `--rpc` and `--uid` or `--tx`.
+    #[arg(
+        long,
+        required_unless_present = "rpc",
+        conflicts_with = "rpc",
+        value_name = "FILE"
+    )]
     pub attestation: Vec<PathBuf>,
+    /// Read the attestation from this JSON-RPC node instead of a file (EAS
+    /// targets only; repeat it to require that independent nodes agree).
+    /// It must be https, or http to this machine. The URL may hold a
+    /// provider key; Tensorseed never prints it, and sends only read
+    /// requests. Needs `--uid` or `--tx`.
+    #[arg(long, value_name = "URL", requires = "chain_ref")]
+    pub rpc: Vec<String>,
+    /// With `--rpc`: the attestation UID (0x and 64 hex).
+    #[arg(long, value_name = "UID", requires = "rpc")]
+    pub uid: Option<String>,
+    /// With `--rpc`: the transaction hash that made the attestation; its
+    /// UID is read from the `Attested` event.
+    #[arg(long, value_name = "HASH", requires = "rpc")]
+    pub tx: Option<String>,
+    /// With `--rpc`: the block to read at. `finalized` (the default) is
+    /// final on the chain; `safe` and `latest` are quicker, but not final.
+    #[arg(
+        long,
+        value_name = "TAG",
+        default_value = "finalized",
+        value_parser = ["finalized", "safe", "latest"],
+        requires = "rpc"
+    )]
+    pub rpc_block: String,
+    /// For the bare `eas` target with `--rpc`: the chain id.
+    #[arg(long, value_name = "ID", requires = "rpc")]
+    pub chain_id: Option<u64>,
+    /// For the bare `eas` target with `--rpc`: the EAS contract address.
+    #[arg(long, value_name = "ADDRESS", requires = "rpc")]
+    pub eas: Option<String>,
     /// Also check this revocation list (file or URL; repeatable).
     #[arg(long, value_name = "PATH|URL")]
     pub revocations: Vec<String>,

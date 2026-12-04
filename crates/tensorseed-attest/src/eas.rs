@@ -947,16 +947,18 @@ pub struct RpcTarget {
 }
 
 /// Resolve a target for reading: a named network, or the bare `eas` target
-/// with its chain id and EAS address.
+/// with its chain id and EAS address. Reading needs no schema registry, so
+/// the bare target does not ask for one.
 ///
 /// # Errors
 ///
 /// Fails like the encoder does for an unknown network or missing options.
-/// The bare target also needs `schema_registry` in the options, because
-/// the options are shared with the plan builders; pass any valid address
-/// when only reading (the CLI does).
 pub fn rpc_target(opts: &EncodeOptions) -> Result<RpcTarget> {
-    let r = resolve(opts)?;
+    let mut o = opts.clone();
+    if o.network.is_none() && o.schema_registry.is_none() {
+        o.schema_registry = Some(ZERO_ADDRESS.into());
+    }
+    let r = resolve(&o)?;
     Ok(RpcTarget {
         chain_id: r.chain_id,
         eas: hex_prefixed(&r.eas),

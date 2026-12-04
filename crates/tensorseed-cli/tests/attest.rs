@@ -147,7 +147,14 @@ fn list_targets_names_every_encoder() {
     let t = tempfile::tempdir().unwrap();
     let o = run(t.path(), &["attest-serving", "--list-targets"]);
     assert_eq!(code(&o), 0, "{}", err(&o));
-    for want in ["eas:base ", "eas:base-sepolia", "eas:robinhood-3p", "third-party", "json", "no default"] {
+    for want in [
+        "eas:base ",
+        "eas:base-sepolia",
+        "eas:robinhood-3p",
+        "third-party",
+        "json",
+        "no default",
+    ] {
         assert!(out(&o).contains(want), "{want}: {}", out(&o));
     }
     let o = run(t.path(), &["attest-serving", "--list-targets", "--json"]);

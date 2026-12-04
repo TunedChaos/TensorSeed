@@ -82,6 +82,20 @@ pub struct AttestationReport {
     pub read: Option<ChainRead>,
 }
 
+impl AttestationReport {
+    /// Record how the copy was read from a node and add the chain checks
+    /// (chain id, contract code, agreement between nodes). Any failed
+    /// chain check makes the verdict `fail`; otherwise the verdict stays
+    /// what the claim and attestation checks gave.
+    pub fn add_chain_read(&mut self, read: ChainRead, checks: Vec<Check>) {
+        if checks.iter().any(|c| c.status == Status::Fail) {
+            self.verdict = Verdict::Fail;
+        }
+        self.checks.extend(checks);
+        self.read = Some(read);
+    }
+}
+
 /// The claim side of planning and checking: the claim's own hash, fields,
 /// expiry, and wallet signature, and its revocation status. Offline.
 ///

@@ -4,6 +4,7 @@
 //! `tensorseed` binary. See `docs/SPEC.md` and <https://tensorseed.dev>.
 
 mod attest;
+mod attest_rpc;
 mod catalog_cmd;
 mod chain;
 mod challenge;
@@ -18,6 +19,7 @@ mod hf_auth;
 mod inference;
 mod keys;
 mod mirrors;
+mod rpc;
 mod serve;
 mod signing;
 mod torrents;
