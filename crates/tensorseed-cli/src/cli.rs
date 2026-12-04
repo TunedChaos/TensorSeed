@@ -1517,6 +1517,7 @@ pub struct ReferenceLogprobsArgs {
 
 /// `check-claim` arguments.
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("models_source").args(["check_models", "models_file"])))]
 pub struct CheckClaimArgs {
     /// Endpoint base URL, claim URL, or claim file.
     #[arg(value_name = "SOURCE")]
@@ -1555,6 +1556,29 @@ pub struct CheckClaimArgs {
     /// that cannot be read, which otherwise makes the run inconclusive.
     #[arg(long)]
     pub no_revocations: bool,
+    /// Also read the endpoint's model list (`{public_base_url}/models`) and
+    /// check that it lists the claim's `served_model_id`. A mismatch fails
+    /// the run (exit 1); an endpoint that cannot be read is reported as
+    /// inconclusive and changes nothing unless `--require-models` is given.
+    /// The claim verdict never depends on it. A seller can make this list
+    /// say anything; it finds a stale or misconfigured listing, and does
+    /// not prove which weights run (`check-endpoint` does).
+    #[arg(long, conflicts_with = "models_file")]
+    pub check_models: bool,
+    /// Compare with a model list you already have (an OpenAI style
+    /// `{"data":[{"id":...}]}` document, or an array of ids), instead of
+    /// fetching one. Makes no network call.
+    #[arg(long, value_name = "PATH", conflicts_with_all = ["check_models", "api_key_env"])]
+    pub models_file: Option<PathBuf>,
+    /// With `--check-models` or `--models-file`: exit 2 when the model list
+    /// could not be read, instead of reporting it and carrying on.
+    #[arg(long, requires = "models_source")]
+    pub require_models: bool,
+    /// With `--check-models`: environment variable holding the endpoint's
+    /// own API key, sent only to the claim's origin and only over https.
+    /// The key is never taken on the command line and never printed.
+    #[arg(long, value_name = "VAR", requires = "check_models")]
+    pub api_key_env: Option<String>,
     /// Print a `ts.claim-check/1` report.
     #[arg(long)]
     pub json: bool,

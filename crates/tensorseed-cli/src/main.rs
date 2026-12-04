@@ -19,6 +19,7 @@ mod hf_auth;
 mod inference;
 mod keys;
 mod mirrors;
+mod models_check;
 mod rpc;
 mod serve;
 mod signing;

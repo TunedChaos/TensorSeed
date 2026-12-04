@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use anyhow::{Context, bail};
 use tensorseed_app::claim_check::{
-    ClaimCheckOptions, ClaimReport, ClaimVerdict, Origin, RevocationInput, Status,
-    check_claim_bytes, revocations_url_next_to,
+    ClaimCheckOptions, ClaimReport, ClaimVerdict, ModelsReport, ModelsStatus, Origin,
+    RevocationInput, Status, check_claim_bytes, compare_models, models_inconclusive, parse_models,
+    revocations_url_next_to,
 };
 use tensorseed_app::config::Config;
 use tensorseed_app::signing::WELL_KNOWN_CLAIM;
@@ -159,7 +160,15 @@ pub async fn run(cfg: &Config, args: &CheckClaimArgs) -> ExitCode {
         require_expiry: args.require_expiry,
         now_unix: crate::signing::now_unix(),
     };
-    let rep = match read_claim(&args.source).await {
+    // The key is read first so a bad variable name stops before any fetch.
+    let key = match crate::challenge::api_key_from_env(args.api_key_env.as_deref()) {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("error: {e:#}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut rep = match read_claim(&args.source).await {
         Ok((raw, origin)) => {
             let revs = match revocations(&origin, &args.revocations, args.no_revocations).await {
                 Ok(r) => r,
@@ -185,6 +194,11 @@ pub async fn run(cfg: &Config, args: &CheckClaimArgs) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // The model list is a separate section: it never changes `verdict` or
+    // `checks`, only the exit code.
+    if args.check_models || args.models_file.is_some() {
+        rep.models = Some(models_section(&rep, args, key.as_deref()).await);
+    }
     if args.json {
         match serde_json::to_string_pretty(&rep) {
             Ok(s) => println!("{s}"),
@@ -196,7 +210,101 @@ pub async fn run(cfg: &Config, args: &CheckClaimArgs) -> ExitCode {
     } else {
         print_text(&rep);
     }
-    ExitCode::from(u8::try_from(rep.verdict.exit_code()).unwrap_or(2))
+    ExitCode::from(exit_code(&rep, args.require_models))
+}
+
+/// 1 when the claim fails or the model list names another model; 2 when
+/// the claim check is inconclusive, or the model list could not be read and
+/// `--require-models` was given; otherwise 0.
+fn exit_code(rep: &ClaimReport, require_models: bool) -> u8 {
+    let models = rep.models.as_ref().map(|m| m.status);
+    if rep.verdict == ClaimVerdict::Fail || models == Some(ModelsStatus::Mismatch) {
+        1
+    } else if rep.verdict == ClaimVerdict::Inconclusive
+        || (require_models && models == Some(ModelsStatus::Inconclusive))
+    {
+        2
+    } else {
+        0
+    }
+}
+
+/// Read the model list from `--models-file` or the endpoint and compare.
+async fn models_section(
+    rep: &ClaimReport,
+    args: &CheckClaimArgs,
+    key: Option<&str>,
+) -> ModelsReport {
+    let label = |p: &Path| p.display().to_string();
+    let Some(served) = rep.served_model_id.as_deref() else {
+        let source = args
+            .models_file
+            .as_deref()
+            .map_or("(endpoint)".into(), label);
+        return models_inconclusive(
+            &source,
+            "the claim could not be read, so there is no model id to look for",
+        );
+    };
+    if let Some(p) = &args.models_file {
+        let source = label(p);
+        let read = std::fs::metadata(p)
+            .map_err(|e| format!("reading the model list: {e}"))
+            .and_then(|m| {
+                if m.len() > crate::models_check::MAX_BYTES as u64 {
+                    Err(format!(
+                        "the model list is larger than {} bytes",
+                        crate::models_check::MAX_BYTES
+                    ))
+                } else {
+                    std::fs::read(p).map_err(|e| format!("reading the model list: {e}"))
+                }
+            });
+        return match read.and_then(|b| parse_models(&b)) {
+            Ok(ids) => compare_models(served, &ids, &source),
+            Err(why) => models_inconclusive(&source, &why),
+        };
+    }
+    let Some(base) = rep.public_base_url.as_deref() else {
+        return models_inconclusive(
+            "(endpoint)",
+            "the claim has no public_base_url to read a model list from",
+        );
+    };
+    let url = match crate::models_check::models_url(base) {
+        Ok(u) => u,
+        Err(why) => return models_inconclusive("(endpoint)", &why),
+    };
+    let source = url.to_string();
+    // The claim names the URL, so it is fetched only when the claim is not
+    // known to belong somewhere else, and a key goes only where the claim is
+    // proven to belong (fetched from its own well-known path, or matched
+    // with --expect-url).
+    let tie = rep
+        .checks
+        .iter()
+        .find(|c| c.name == "public_url")
+        .map(|c| c.status);
+    if tie == Some(Status::Fail) {
+        return models_inconclusive(
+            &source,
+            "not fetched: the claim does not belong to this endpoint (see the public_url check)",
+        );
+    }
+    if key.is_some() && tie != Some(Status::Pass) {
+        return models_inconclusive(
+            &source,
+            "not fetched: the API key goes only to an endpoint the claim is proven to belong to; fetch the claim from the endpoint, or pass --expect-url",
+        );
+    }
+    match crate::models_check::fetch_models(&url, key, &crate::models_check::Policy::strict()).await
+    {
+        Ok(b) => match parse_models(&b) {
+            Ok(ids) => compare_models(served, &ids, &source),
+            Err(why) => models_inconclusive(&source, &why),
+        },
+        Err(why) => models_inconclusive(&source, &why),
+    }
 }
 
 fn print_text(r: &ClaimReport) {
@@ -273,6 +381,17 @@ fn print_text(r: &ClaimReport) {
         n.warn,
         n.skip
     );
+    if let Some(m) = &r.models {
+        let tag = match m.status {
+            ModelsStatus::Match => "match",
+            ModelsStatus::Mismatch => "MISMATCH",
+            ModelsStatus::Inconclusive => "inconclusive",
+        };
+        println!("models: {tag}; {} ({})", m.message, m.source);
+        println!(
+            "  a model list is what the endpoint says it serves; it does not change the claim verdict and does not prove the weights"
+        );
+    }
     if r.verdict == ClaimVerdict::Pass {
         println!(
             "note: a valid claim says what the seller serves; logprob challenges (check-endpoint) test that the endpoint really serves it"
@@ -283,6 +402,43 @@ fn print_text(r: &ClaimReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn report(v: ClaimVerdict, m: Option<ModelsStatus>) -> ClaimReport {
+        let mut r = ClaimReport::new("x");
+        r.verdict = v;
+        r.models = m.map(|status| ModelsReport {
+            status,
+            source: "s".into(),
+            listed: vec![],
+            listed_total: 0,
+            message: String::new(),
+        });
+        r
+    }
+
+    #[test]
+    fn the_exit_code_follows_the_claim_and_the_model_list_as_documented() {
+        use ClaimVerdict::{Fail, Inconclusive, Pass};
+        use ModelsStatus::{Inconclusive as Down, Match, Mismatch};
+        // (claim verdict, models, require_models) -> exit code
+        let table = [
+            (Pass, None, false, 0),
+            (Pass, Some(Match), false, 0),
+            (Pass, Some(Mismatch), false, 1),
+            // A down endpoint never turns a passing claim into a failing one,
+            (Pass, Some(Down), false, 0),
+            // unless the list is required.
+            (Pass, Some(Down), true, 2),
+            (Fail, Some(Match), false, 1),
+            (Fail, Some(Down), true, 1),
+            (Inconclusive, Some(Match), false, 2),
+            (Inconclusive, Some(Mismatch), false, 1),
+            (Inconclusive, None, false, 2),
+        ];
+        for (v, m, req, want) in table {
+            assert_eq!(exit_code(&report(v, m), req), want, "{v:?} {m:?} {req}");
+        }
+    }
 
     #[test]
     fn claim_urls() {
