@@ -36,6 +36,32 @@ pub struct AttestationSummary {
     pub live: bool,
 }
 
+/// One node that answered a `--rpc` read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndpointRead {
+    /// Scheme and host only. The path and query of an endpoint URL can hold
+    /// a provider key, so they are never recorded.
+    pub endpoint: String,
+    /// The block the answer was read at.
+    pub block: u64,
+}
+
+/// Where the attestation copy of a `--rpc` run came from (an optional,
+/// additive part of `ts.attestation-check/1`; absent for a saved copy).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChainRead {
+    /// The chain id every node reported.
+    pub chain_id: u64,
+    /// The contract that was read.
+    pub contract: String,
+    /// The block tag asked for (`finalized`, `safe`, or `latest`).
+    pub block_tag: String,
+    /// True when the tag is `finalized`: the answer is final on the chain.
+    pub finalized: bool,
+    /// Every node that answered, with the block it read at.
+    pub endpoints: Vec<EndpointRead>,
+}
+
 /// `ts.attestation-check/1`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttestationReport {
@@ -51,6 +77,9 @@ pub struct AttestationReport {
     pub checks: Vec<Check>,
     /// Overall result.
     pub verdict: Verdict,
+    /// Present when the copy was read from a node (`--rpc`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<ChainRead>,
 }
 
 /// The claim side of planning and checking: the claim's own hash, fields,
@@ -150,6 +179,7 @@ pub fn check_attestation(
         record_sha256,
         checks,
         verdict,
+        read: None,
     })
 }
 

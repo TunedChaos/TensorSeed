@@ -726,7 +726,16 @@ const PINNED_JSON_PAYLOAD_SHA256: &str =
 fn targets_are_listed_and_unknown_ones_refused() {
     let t = targets();
     let names: Vec<&str> = t.iter().map(|t| t.target.as_str()).collect();
-    assert_eq!(names, ["eas:base", "eas:base-sepolia", "eas", "json"]);
+    assert_eq!(
+        names,
+        [
+            "eas:base",
+            "eas:base-sepolia",
+            "eas:robinhood-3p",
+            "eas",
+            "json"
+        ]
+    );
     assert!(encoder_for("eas:mars").is_err());
     assert!(encoder_for("solana").is_err());
     assert!(encoder_for("json:x").is_err());
@@ -820,4 +829,192 @@ fn the_crate_has_no_signing_or_network_dependency() {
             assert!(!src.contains(banned), "{}: {banned}", p.display());
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Reading from a node (pure decoders; the CLI does the network).
+// ---------------------------------------------------------------------------
+
+fn hex_bytes(s: &str) -> Vec<u8> {
+    hex::decode(s.strip_prefix("0x").unwrap()).unwrap()
+}
+
+#[test]
+fn the_get_attestation_call_and_result_match_the_independent_vectors() {
+    let golden = read_json("tests/fixtures/eas-golden.json");
+    for ((name, c), g) in cases().iter().zip(golden["cases"].as_array().unwrap()) {
+        assert_eq!(
+            eas::get_attestation_calldata(REVOKE_UID).unwrap(),
+            g["get_attestation_calldata"].as_str().unwrap(),
+            "{name}"
+        );
+        // The decoded copy is what the offline check reads.
+        let ret = hex_bytes(g["get_attestation_return"].as_str().unwrap());
+        let copy = eas::decode_get_attestation(&ret, REVOKE_UID).unwrap();
+        let v: Value = serde_json::from_slice(&copy).unwrap();
+        assert_eq!(v["uid"], REVOKE_UID);
+        assert_eq!(v["schema"], eas::SCHEMA_UID);
+        assert_eq!(v["attester"], WALLET);
+        assert_eq!(v["data"], g["data"], "{name}");
+        let rep = check_attestation(&EasEncoder, "eas:base", c, &no_lists(), &[copy], NOW).unwrap();
+        if c.sig.is_some() {
+            assert_eq!(rep.verdict, Verdict::Pass, "{name}: {:?}", rep.checks);
+        } else {
+            assert_eq!(failed(&rep), ["wallet_signature"], "{name}");
+        }
+        // A uid that does not exist decodes to time 0 and fails the check.
+        let missing = hex_bytes(g["get_attestation_return_missing"].as_str().unwrap());
+        let copy = eas::decode_get_attestation(&missing, REVOKE_UID).unwrap();
+        let v: Value = serde_json::from_slice(&copy).unwrap();
+        assert_eq!(v["time"], "0");
+        let rep = check_attestation(&EasEncoder, "eas:base", c, &no_lists(), &[copy], NOW).unwrap();
+        assert_eq!(rep.verdict, Verdict::Fail, "{name}");
+    }
+}
+
+#[test]
+fn a_bad_get_attestation_return_is_refused() {
+    let golden = read_json("tests/fixtures/eas-golden.json");
+    let good = hex_bytes(
+        golden["cases"][0]["get_attestation_return"]
+            .as_str()
+            .unwrap(),
+    );
+    assert!(eas::decode_get_attestation(&good, REVOKE_UID).is_ok());
+    // Trailing bytes, truncation, an empty return.
+    let mut extra = good.clone();
+    extra.push(0);
+    assert!(eas::decode_get_attestation(&extra, REVOKE_UID).is_err());
+    assert!(eas::decode_get_attestation(&good[..good.len() - 32], REVOKE_UID).is_err());
+    assert!(eas::decode_get_attestation(&[], REVOKE_UID).is_err());
+    // A different uid than the one asked for.
+    let other = format!("0x{}", "22".repeat(32));
+    let e = eas::decode_get_attestation(&good, &other)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("not the uid asked for"), "{e}");
+    // Stray high bytes in an address, a boolean that is not 0 or 1, a
+    // number that does not fit, a moved record offset.
+    for (at, v) in [
+        (32 + 6 * 32, 1u8),
+        (32 + 8 * 32 + 31, 2),
+        (32 + 2 * 32, 1),
+        (31, 33),
+    ] {
+        let mut m = good.clone();
+        m[at] = v;
+        assert!(
+            eas::decode_get_attestation(&m, REVOKE_UID).is_err(),
+            "byte {at}"
+        );
+    }
+    assert!(eas::get_attestation_calldata("0x1234").is_err());
+}
+
+fn receipt(logs: Vec<Value>) -> Value {
+    json!({"status": "0x1", "blockNumber": "0x10", "logs": logs})
+}
+
+fn attested_log(eas_addr: &str, uid: &str) -> Value {
+    let pad = |a: &str| format!("0x{:0>64}", a.trim_start_matches("0x"));
+    json!({
+        "address": eas_addr,
+        "topics": [eas::ATTESTED_TOPIC, pad(&"00".repeat(20)), pad(WALLET), eas::SCHEMA_UID],
+        "data": uid,
+    })
+}
+
+#[test]
+fn the_attested_event_gives_the_uid_and_its_block() {
+    let eas_addr = "0x4200000000000000000000000000000000000021";
+    let uid = format!("0x{}", "11".repeat(32));
+    let ok = receipt(vec![
+        json!({"address": "0xdead", "topics": [], "data": "0x"}),
+        attested_log(&eas_addr.to_ascii_uppercase().replace("0X", "0x"), &uid),
+    ]);
+    assert_eq!(
+        eas::uid_from_receipt(&ok, eas_addr).unwrap(),
+        (uid.clone(), 16)
+    );
+    // Failed transaction, no event, event from another contract, another
+    // schema, two events, bad data.
+    let mut failed_tx = ok.clone();
+    failed_tx["status"] = json!("0x0");
+    assert!(eas::uid_from_receipt(&failed_tx, eas_addr).is_err());
+    assert!(eas::uid_from_receipt(&receipt(vec![]), eas_addr).is_err());
+    let other = receipt(vec![attested_log(
+        "0x1111111111111111111111111111111111111111",
+        &uid,
+    )]);
+    assert!(eas::uid_from_receipt(&other, eas_addr).is_err());
+    let mut wrong_schema = attested_log(eas_addr, &uid);
+    wrong_schema["topics"][3] = json!(format!("0x{}", "ab".repeat(32)));
+    assert!(eas::uid_from_receipt(&receipt(vec![wrong_schema]), eas_addr).is_err());
+    let two = receipt(vec![
+        attested_log(eas_addr, &uid),
+        attested_log(eas_addr, &uid),
+    ]);
+    let e = eas::uid_from_receipt(&two, eas_addr)
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("--uid"), "{e}");
+    let short = receipt(vec![attested_log(eas_addr, "0x1234")]);
+    assert!(eas::uid_from_receipt(&short, eas_addr).is_err());
+    let mut removed = attested_log(eas_addr, &uid);
+    removed["removed"] = json!(true);
+    assert!(eas::uid_from_receipt(&receipt(vec![removed]), eas_addr).is_err());
+}
+
+#[test]
+fn the_topic_and_selector_are_the_published_ones() {
+    use sha3::{Digest, Keccak256};
+    let h = Keccak256::digest(b"Attested(address,address,bytes32,bytes32)");
+    assert_eq!(format!("0x{}", hex::encode(h)), eas::ATTESTED_TOPIC);
+    // keccak256 of nothing, the well known value.
+    assert_eq!(
+        eas::code_hash(&[]),
+        "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+    );
+}
+
+#[test]
+fn the_third_party_preset_is_pinned_and_says_so() {
+    let r = rec(&frozen("evm-wallet-unsigned"));
+    let (enc, opts) = encoder_for("eas:robinhood-3p").unwrap();
+    let plan = enc.plan(&r, &opts).unwrap();
+    assert_eq!(plan.chain.as_ref().unwrap().id, 4663);
+    assert_eq!(
+        plan.to.as_deref(),
+        Some("0x7d70441bb10ace5d9771dc0b6205d89ddf63205b")
+    );
+    let third = |p: &tensorseed_attest::AttestationPlan| {
+        p.warnings
+            .iter()
+            .any(|w| w.contains("third-party deployment"))
+    };
+    assert!(third(&plan));
+    let reg = enc.registration_plan(&opts).unwrap();
+    assert_eq!(
+        reg.to.as_deref(),
+        Some("0xdd7521ba10773e556defa6d6c133cb2f663b5c26")
+    );
+    assert!(third(&reg));
+    let revoke = enc.revoke_plan(REVOKE_UID, &opts).unwrap();
+    assert!(third(&revoke));
+    // The official presets carry no such warning.
+    let (enc, opts) = encoder_for("eas:base").unwrap();
+    assert!(!third(&enc.plan(&r, &opts).unwrap()));
+    // The target is read-ready: it carries the pinned EAS code hash.
+    let t = eas::rpc_target(&encoder_for("eas:robinhood-3p").unwrap().1).unwrap();
+    assert_eq!(t.chain_id, 4663);
+    assert!(t.third_party);
+    assert_eq!(t.eas, "0x7d70441bb10ace5d9771dc0b6205d89ddf63205b");
+    let pin = t.eas_code_hash.unwrap();
+    assert!(pin.len() == 66 && pin.starts_with("0x"));
+    assert!(
+        eas::rpc_target(&encoder_for("eas:base").unwrap().1)
+            .unwrap()
+            .eas_code_hash
+            .is_none()
+    );
 }

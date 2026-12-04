@@ -17,7 +17,13 @@
 // nothing over the network.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters } from "viem";
+import {
+  encodeAbiParameters,
+  encodeFunctionData,
+  encodeFunctionResult,
+  parseAbi,
+  parseAbiParameters,
+} from "viem";
 import { Interface } from "ethers";
 
 const require = createRequire(import.meta.url);
@@ -33,6 +39,7 @@ const ZERO32 = "0x" + "00".repeat(32);
 const easAbi = [
   "function attest((bytes32 schema, (address recipient, uint64 expirationTime, bool revocable, bytes32 refUID, bytes data, uint256 value) data) request) payable returns (bytes32)",
   "function revoke((bytes32 schema, (bytes32 uid, uint256 value) data) request) payable",
+  "function getAttestation(bytes32 uid) view returns ((bytes32 uid, bytes32 schema, uint64 time, uint64 expirationTime, uint64 revocationTime, bytes32 refUID, address recipient, address attester, bool revocable, bytes data))",
 ];
 const registryAbi = [
   "function register(string schema, address resolver, bool revocable) returns (bytes32)",
@@ -76,6 +83,39 @@ function agree(what, a, b) {
   return a;
 }
 
+const ATTESTED_AT = 1796290000n;
+
+function attestationResult(c, data, exp) {
+  return {
+    uid: c.revoke_uid,
+    schema: schemaUid,
+    time: ATTESTED_AT,
+    expirationTime: exp,
+    revocationTime: 0n,
+    refUID: ZERO32,
+    recipient: ZERO,
+    attester: c.record.attester,
+    revocable: true,
+    data,
+  };
+}
+
+function missingResult() {
+  return {
+    uid: ZERO32,
+    schema: ZERO32,
+    time: 0n,
+    expirationTime: 0n,
+    revocationTime: 0n,
+    refUID: ZERO32,
+    recipient: ZERO,
+    attester: ZERO,
+    revocable: false,
+    data: "0x",
+  };
+}
+
+
 const cases = inputs.cases.map((c) => {
   const data = dataBytes(c.record);
   const exp = BigInt(c.record.expires_at);
@@ -91,6 +131,23 @@ const cases = inputs.cases.map((c) => {
       encodeFunctionData({ abi: viemEas, functionName: "attest", args: attestArgs }),
       ethersEas.encodeFunctionData("attest", attestArgs),
     ),
+    get_attestation_calldata: agree(
+      "getAttestation calldata",
+      encodeFunctionData({ abi: viemEas, functionName: "getAttestation", args: [c.revoke_uid] }),
+      ethersEas.encodeFunctionData("getAttestation", [c.revoke_uid]),
+    ),
+    // What EAS returns for an attestation of this claim, and for a uid
+    // that does not exist (an all-zero record).
+    get_attestation_return: agree(
+      "getAttestation result",
+      encodeFunctionResult({ abi: viemEas, functionName: "getAttestation", result: attestationResult(c, data, exp) }),
+      ethersEas.encodeFunctionResult("getAttestation", [attestationResult(c, data, exp)]),
+    ),
+    get_attestation_return_missing: agree(
+      "getAttestation missing result",
+      encodeFunctionResult({ abi: viemEas, functionName: "getAttestation", result: missingResult() }),
+      ethersEas.encodeFunctionResult("getAttestation", [missingResult()]),
+    ),
     revoke_calldata: agree(
       "revoke",
       encodeFunctionData({ abi: viemEas, functionName: "revoke", args: revokeArgs }),
@@ -104,8 +161,8 @@ const out = {
   note: "Golden vectors for the eas encoder, computed by scripts/vectors/eas-golden.mjs from eas-golden-inputs.json with independent libraries. Do not edit by hand.",
   computed_with: [
     "@ethereum-attestation-service/eas-sdk 2.10.0 (SchemaEncoder, SchemaRegistry.getSchemaUID)",
-    "viem 2.58.8 (encodeAbiParameters, encodeFunctionData)",
-    "ethers 6.17.0 (Interface.encodeFunctionData)",
+    "viem 2.58.8 (encodeAbiParameters, encodeFunctionData, encodeFunctionResult)",
+    "ethers 6.17.0 (Interface.encodeFunctionData, encodeFunctionResult)",
   ],
   schema_uid: schemaUid,
   register_calldata: agree(

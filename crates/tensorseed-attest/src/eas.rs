@@ -57,19 +57,34 @@ pub struct Network {
     pub schema_registry: &'static str,
     /// What it is.
     pub note: &'static str,
+    /// Keccak-256 of the EAS runtime code on chain, `0x` and 64 hex, when
+    /// Tensorseed pins it. `check-attestation --rpc` refuses a contract
+    /// whose code hashes to anything else. `None` for the official
+    /// predeploys, whose code is fixed by the chain itself.
+    pub eas_code_hash: Option<&'static str>,
+    /// The same pin for the schema registry.
+    pub registry_code_hash: Option<&'static str>,
+    /// True for a deployment that is not run by the EAS Foundation or the
+    /// chain itself. Every plan for such a target says so.
+    pub third_party: bool,
 }
 
-/// Deployments with a documented official EAS address. These are the OP
-/// Stack predeploys (docs/plans/verified-serving.md, section 4.1); the same
-/// addresses appear on the public test network, the place to trial first.
-/// No other chain has a default.
-pub const NETWORKS: [Network; 2] = [
+/// Deployments Tensorseed knows by name. `base` and `base-sepolia` are the
+/// documented official OP Stack predeploys
+/// (docs/plans/verified-serving.md, section 4.1; the same addresses appear
+/// on the public test network, the place to trial first). `robinhood-3p`
+/// is a third-party deployment with pinned code hashes (docs/plans/0.4.2.md,
+/// section 2.1). No other chain has a default.
+pub const NETWORKS: [Network; 3] = [
     Network {
         name: "base",
         chain_id: 8453,
         eas: "0x4200000000000000000000000000000000000021",
         schema_registry: "0x4200000000000000000000000000000000000020",
         note: "official EAS predeploys on Base mainnet",
+        eas_code_hash: None,
+        registry_code_hash: None,
+        third_party: false,
     },
     Network {
         name: "base-sepolia",
@@ -77,6 +92,21 @@ pub const NETWORKS: [Network; 2] = [
         eas: "0x4200000000000000000000000000000000000021",
         schema_registry: "0x4200000000000000000000000000000000000020",
         note: "the same predeploys on the Base public test network; trial here first",
+        eas_code_hash: None,
+        registry_code_hash: None,
+        third_party: false,
+    },
+    Network {
+        name: "robinhood-3p",
+        chain_id: 4663,
+        eas: "0x7d70441Bb10AcE5d9771dc0b6205D89ddf63205B",
+        schema_registry: "0xdd7521Ba10773e556Defa6D6c133cB2F663b5c26",
+        note: "third-party deployment of the official EAS 1.4.0 contracts (not an EAS Foundation deployment); code hashes pinned",
+        eas_code_hash: Some("0xc06be07735e6b623c2db0a8cec9b0afed270b048e978bed806d112b62f6e0bee"),
+        registry_code_hash: Some(
+            "0x492735ebe7225ab9b36a21fea31b3802e710edbe3e1db836a2a7d315137a86ec",
+        ),
+        third_party: true,
     },
 ];
 
@@ -422,6 +452,8 @@ struct Resolved {
     eas: [u8; 20],
     registry: [u8; 20],
     custom: bool,
+    third_party: bool,
+    eas_code_hash: Option<&'static str>,
 }
 
 fn resolve(opts: &EncodeOptions) -> Result<Resolved> {
@@ -442,6 +474,8 @@ fn resolve(opts: &EncodeOptions) -> Result<Resolved> {
             eas: address(net.eas, "EAS address")?,
             registry: address(net.schema_registry, "registry address")?,
             custom: false,
+            third_party: net.third_party,
+            eas_code_hash: net.eas_code_hash,
         });
     }
     let (Some(id), Some(eas), Some(reg)) = (
@@ -459,6 +493,8 @@ fn resolve(opts: &EncodeOptions) -> Result<Resolved> {
         eas: address(eas, "--eas")?,
         registry: address(reg, "--schema-registry")?,
         custom: true,
+        third_party: false,
+        eas_code_hash: None,
     })
 }
 
@@ -473,6 +509,12 @@ fn deployment_warnings(r: &Resolved, w: &mut Vec<String>) {
         w.push(format!(
             "Chain {} is not a Tensorseed default. You supplied these addresses; confirm they are a real EAS deployment and that the schema is registered there before sending.",
             r.chain_id
+        ));
+    }
+    if r.third_party {
+        w.push(format!(
+            "{} (chain {}) is a third-party deployment of the official EAS 1.4.0 contracts. It is not an EAS Foundation deployment and Tensorseed does not operate it. Its code was checked against the official source and is pinned by hash; check-attestation --rpc refuses any other code at that address.",
+            r.name, r.chain_id
         ));
     }
 }
@@ -875,6 +917,239 @@ impl AttestationEncoder for EasEncoder {
                 && a.revoked != Some(true)
                 && !expired,
         })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reading an attestation from a node (pure helpers; the CLI does the I/O).
+// ---------------------------------------------------------------------------
+
+/// Topic 0 of EAS `Attested(address indexed recipient, address indexed
+/// attester, bytes32 uid, bytes32 indexed schemaUID)`.
+pub const ATTESTED_TOPIC: &str =
+    "0x8bf46bf4cfd674fa735a3d63ec1c9ad4153f033c290341f3a588b75685141b35";
+
+const SIG_GET_ATTESTATION: &str = "getAttestation(bytes32)";
+
+/// What `check-attestation --rpc` needs to know about a target.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RpcTarget {
+    /// The EIP-155 chain id the node must report.
+    pub chain_id: u64,
+    /// The EAS contract, `0x` and 40 lowercase hex.
+    pub eas: String,
+    /// The pinned keccak-256 of the EAS runtime code, if there is one.
+    pub eas_code_hash: Option<String>,
+    /// A third-party deployment (named in the report).
+    pub third_party: bool,
+    /// A short name for reports (`base`, `robinhood-3p`, `chain-1234`).
+    pub name: String,
+}
+
+/// Resolve a target for reading: a named network, or the bare `eas` target
+/// with its chain id and EAS address.
+///
+/// # Errors
+///
+/// Fails like the encoder does for an unknown network or missing options.
+/// The bare target also needs `schema_registry` in the options, because
+/// the options are shared with the plan builders; pass any valid address
+/// when only reading (the CLI does).
+pub fn rpc_target(opts: &EncodeOptions) -> Result<RpcTarget> {
+    let r = resolve(opts)?;
+    Ok(RpcTarget {
+        chain_id: r.chain_id,
+        eas: hex_prefixed(&r.eas),
+        eas_code_hash: r.eas_code_hash.map(str::to_string),
+        third_party: r.third_party,
+        name: r.name,
+    })
+}
+
+/// Keccak-256 of contract code, `0x` and 64 hex: the form pins use.
+#[must_use]
+pub fn code_hash(code: &[u8]) -> String {
+    hex_prefixed(&Keccak256::digest(code))
+}
+
+/// The call data of `getAttestation(uid)`, `0x` and hex.
+///
+/// # Errors
+///
+/// Fails when `uid` is not `0x` and 64 hex digits.
+pub fn get_attestation_calldata(uid: &str) -> Result<String> {
+    let u = hex32(&uid.to_ascii_lowercase(), "the attestation uid")?;
+    Ok(hex_prefixed(&call(SIG_GET_ATTESTATION, &[word_b32(u)])))
+}
+
+/// Decode what `getAttestation(uid)` returned into the JSON copy that
+/// `check-attestation --attestation` reads (names follow the EAS
+/// contracts; numbers are decimal strings).
+///
+/// The bytes must be exactly the canonical encoding of the record (checked
+/// by encoding the result again), so stray offsets, padding, or trailing
+/// bytes are refused. An attestation that does not exist comes back from
+/// EAS as an all-zero record; it decodes to `time` 0 and the check reports
+/// it as missing. A record that exists must carry the uid asked for.
+///
+/// # Errors
+///
+/// Fails on a malformed return, or when a record that exists names a
+/// different uid than `uid`.
+pub fn decode_get_attestation(ret: &[u8], uid: &str) -> Result<Vec<u8>> {
+    let bad = |m: &str| invalid(format!("getAttestation returned bad data: {m}"));
+    let want = hex32(&uid.to_ascii_lowercase(), "the attestation uid")?;
+    if ret.len() < 32 * 11 {
+        return Err(bad("too short for an attestation record"));
+    }
+    let word = |at: usize| -> Result<&[u8]> {
+        ret.get(at..at + 32)
+            .ok_or_else(|| bad("a word runs past the end"))
+    };
+    let num = |w: &[u8]| -> Result<u64> {
+        if w[..24].iter().any(|x| *x != 0) {
+            return Err(bad("a number does not fit in 64 bits"));
+        }
+        low_u64(w).ok_or_else(|| bad("a short word"))
+    };
+    if num(word(0)?)? != 32 {
+        return Err(bad("the record does not start at offset 32"));
+    }
+    let tuple = 32usize;
+    let w = |i: usize| word(tuple + i * 32);
+    let data_off = usize::try_from(num(w(9)?)?).map_err(|_| bad("offset too large"))?;
+    let len_at = tuple
+        .checked_add(data_off)
+        .ok_or_else(|| bad("offset overflow"))?;
+    let data_len = usize::try_from(num(word(len_at)?)?).map_err(|_| bad("length too large"))?;
+    let start = len_at + 32;
+    let end = start
+        .checked_add(data_len)
+        .ok_or_else(|| bad("length overflow"))?;
+    let data = ret
+        .get(start..end)
+        .ok_or_else(|| bad("the data runs past the end"))?
+        .to_vec();
+    let b32 = |i: usize| -> Result<[u8; 32]> { w(i)?.try_into().map_err(|_| bad("a short word")) };
+    let addr = |i: usize| -> Result<[u8; 20]> {
+        let x = w(i)?;
+        if x[..12].iter().any(|v| *v != 0) {
+            return Err(bad("an address has stray high bytes"));
+        }
+        x[12..].try_into().map_err(|_| bad("a short word"))
+    };
+    let (uid_b, schema_b, time, exp, rev) =
+        (b32(0)?, b32(1)?, num(w(2)?)?, num(w(3)?)?, num(w(4)?)?);
+    let (ref_b, recipient, attester) = (b32(5)?, addr(6)?, addr(7)?);
+    let revocable = match w(8)?[..] {
+        ref x if x[..31].iter().all(|v| *v == 0) && x[31] <= 1 => x[31] == 1,
+        _ => return Err(bad("revocable is not 0 or 1")),
+    };
+    let again = encode_tuple(&[Abi::Tuple(vec![
+        word_b32(uid_b),
+        word_b32(schema_b),
+        word_u64(time),
+        word_u64(exp),
+        word_u64(rev),
+        word_b32(ref_b),
+        word_addr(recipient),
+        word_addr(attester),
+        word_bool(revocable),
+        Abi::Dyn(data.clone()),
+    ])]);
+    if again != ret {
+        return Err(bad(
+            "not the canonical encoding (offsets, padding, or trailing bytes differ)",
+        ));
+    }
+    if time != 0 && uid_b != want {
+        return Err(invalid(format!(
+            "the node returned an attestation with uid {}, not the uid asked for ({}); do not trust this answer",
+            hex_prefixed(&uid_b),
+            hex_prefixed(&want)
+        )));
+    }
+    let v = serde_json::json!({
+        "uid": hex_prefixed(&uid_b),
+        "schema": hex_prefixed(&schema_b),
+        "time": time.to_string(),
+        "expirationTime": exp.to_string(),
+        "revocationTime": rev.to_string(),
+        "refUID": hex_prefixed(&ref_b),
+        "recipient": hex_prefixed(&recipient),
+        "attester": hex_prefixed(&attester),
+        "revocable": revocable,
+        "data": hex_prefixed(&data),
+    });
+    serde_json::to_vec(&v).map_err(|e| invalid(e.to_string()))
+}
+
+/// The attestation a transaction made, read from its receipt (the JSON
+/// result of `eth_getTransactionReceipt`): the uid of the one `Attested`
+/// event that `eas` emitted for the frozen schema, and the block the
+/// transaction is in.
+///
+/// # Errors
+///
+/// Fails when the receipt is malformed, the transaction failed, or it does
+/// not hold exactly one matching event (a batch transaction needs `--uid`).
+pub fn uid_from_receipt(receipt: &Value, eas: &str) -> Result<(String, u64)> {
+    let eas = eas.to_ascii_lowercase();
+    if receipt.get("status").and_then(Value::as_str) != Some("0x1") {
+        return Err(invalid(
+            "the transaction did not succeed (its receipt status is not 0x1)",
+        ));
+    }
+    let block = receipt
+        .get("blockNumber")
+        .and_then(Value::as_str)
+        .and_then(|s| s.strip_prefix("0x"))
+        .and_then(|h| u64::from_str_radix(h, 16).ok())
+        .ok_or_else(|| invalid("the receipt has no blockNumber"))?;
+    let logs = receipt
+        .get("logs")
+        .and_then(Value::as_array)
+        .ok_or_else(|| invalid("the receipt has no logs"))?;
+    let mut found = Vec::new();
+    for l in logs {
+        let topics: Vec<String> = l
+            .get("topics")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_ascii_lowercase)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let from = l
+            .get("address")
+            .and_then(Value::as_str)
+            .map(str::to_ascii_lowercase);
+        if from.as_deref() == Some(&eas)
+            && topics.len() == 4
+            && topics[0] == ATTESTED_TOPIC
+            && topics[3] == SCHEMA_UID
+            && l.get("removed").and_then(Value::as_bool) != Some(true)
+        {
+            let data = l
+                .get("data")
+                .and_then(Value::as_str)
+                .and_then(|s| s.strip_prefix("0x"))
+                .and_then(|h| hex::decode(h).ok())
+                .filter(|d| d.len() == 32)
+                .ok_or_else(|| invalid("an Attested event has data that is not one 32 byte uid"))?;
+            found.push(hex_prefixed(&data));
+        }
+    }
+    match found.len() {
+        1 => Ok((found.remove(0), block)),
+        0 => Err(invalid(format!(
+            "the transaction has no Attested event from {eas} for the Tensorseed schema {SCHEMA_UID}"
+        ))),
+        n => Err(invalid(format!(
+            "the transaction has {n} Attested events for the Tensorseed schema; pass the one you mean with --uid"
+        ))),
     }
 }
 

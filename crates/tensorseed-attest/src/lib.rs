@@ -44,8 +44,8 @@ pub mod json;
 mod plan;
 
 pub use check::{
-    ATTESTATION_CHECK_SCHEMA, AttestationReport, AttestationSummary, Verdict, check_attestation,
-    gate_claim,
+    ATTESTATION_CHECK_SCHEMA, AttestationReport, AttestationSummary, ChainRead, EndpointRead,
+    Verdict, check_attestation, gate_claim,
 };
 pub use plan::{
     AttestationPlan, ChainRef, DecodedField, EncodeOptions, PLAN_SCHEMA, PlanAction, TargetInfo,
