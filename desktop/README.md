@@ -373,16 +373,21 @@ scripts/make-latest-json --version 0.3.2 --notes-file notes.md --verify \
     --appimage Tensorseed.Desktop_0.3.2_amd64.AppImage \
     --nsis Tensorseed.Desktop_0.3.2_x64-setup.exe \
     --msi Tensorseed.Desktop_0.3.2_x64_en-US.msi \
+    --nsis-arm64 Tensorseed.Desktop_0.3.2_arm64-setup.exe \
+    --msi-arm64 Tensorseed.Desktop_0.3.2_arm64_en-US.msi \
     --out latest.json
 ```
 
 Download URLs default to the `v<version>` release on GitHub, with
 spaces in file names turned into dots as GitHub does on upload
 (`--base-url` changes the prefix). The entries are
-`linux-x86_64-appimage`, `windows-x86_64-nsis`, and
-`windows-x86_64-msi`, so each install type gets its own installer.
-Windows ARM64 installers ship in the release and in `SHA256SUMS`, but
-this feed does not list them yet.
+`linux-x86_64-appimage`, `windows-x86_64-nsis`, `windows-x86_64-msi`,
+`windows-aarch64-nsis`, and `windows-aarch64-msi`, so each install type
+gets its own installer for its own architecture. The ARM64 pair goes
+together (both flags or neither), and a file name with the wrong
+architecture in it is refused. Desktop itself has no architecture
+specific code: it asks the updater for the platform key of the running
+build and checks the same signature and version rules everywhere.
 
 Publish as in [docs/RELEASING.md](../docs/RELEASING.md): upload the
 installers, their `.sig` files, and `SHA256SUMS` and `SHA256SUMS.minisig`

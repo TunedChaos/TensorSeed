@@ -48,6 +48,24 @@ the workflow checks it, or the **Check version** job fails:
   release day
 - the dated section in `CHANGELOG.md`
 
+Before each release, check that the pinned third-party deployments still
+hold the code Tensorseed pins (it reads the chain and changes nothing):
+
+```fish
+pnpm --dir scripts/vectors install --frozen-lockfile
+pnpm --dir scripts/vectors check-pins
+```
+
+A mismatch means the address no longer holds the code that was verified
+against the official source. Do not release until that is understood; the
+`eas:robinhood-3p` target must not ship with a pin that does not hold.
+
+For an update that includes a Windows ARM64 feed entry, install the
+previous release's ARM64 build (NSIS, and separately MSI) on a Windows
+ARM64 machine or VM, then update from inside Desktop and confirm it lands
+on the new version. If this cannot be tested, leave the two ARM64 flags out
+of `make-latest-json` and ship the entries in a later patch release.
+
 Before a release that changes response signing (0.4.0 and later), run
 the signing proxy by hand in front of the pinned engine versions listed
 in [SELL-INFERENCE.md](SELL-INFERENCE.md) (section 3, tested versions):
@@ -57,7 +75,9 @@ changelog.
 
 Leave `site/src/lib/release.ts` on the current release until the new one
 is published, since every download link on tensorseed.dev comes from it.
-Then set `VERSION`, add or rename any assets in its lists, and deploy
+Then set `VERSION`, add or rename any assets in its lists (from 0.4.2,
+also drop the "in-app updater does not offer ARM64 updates yet" notes on
+the two ARM64 Windows installers), and deploy
 the site with `site/deploy.sh`. That publishes tensorseed.dev and
 explore.tensorseed.dev. It skips the official catalog by default; do not
 pass `--with-catalog` as part of a website release unless you intend to
@@ -130,23 +150,29 @@ read -s -P 'updater key password: ' -x TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 for f in \
     Tensorseed.Desktop_{$ver}_amd64.AppImage \
     Tensorseed.Desktop_{$ver}_x64-setup.exe \
-    Tensorseed.Desktop_{$ver}_x64_en-US.msi
+    Tensorseed.Desktop_{$ver}_x64_en-US.msi \
+    Tensorseed.Desktop_{$ver}_arm64-setup.exe \
+    Tensorseed.Desktop_{$ver}_arm64_en-US.msi
     pnpm --dir /path/to/TensorSeed/desktop tauri signer sign \
         -f ~/.tauri/tensorseed-desktop-updater.key --app-version $ver $PWD/$f
 end
 set -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 ```
 
-Windows ARM64 installers are part of the release and of `SHA256SUMS`, but
-`scripts/make-latest-json` and the in-app updater do not yet have
-`windows-aarch64` entries. Leave those `.sig` files out until the feed
-grows that channel. They can still be installed by hand.
+The two Windows ARM64 installers are signed the same way and get their own
+`windows-aarch64-nsis` and `windows-aarch64-msi` entries in `latest.json`
+(0.4.2 and later). Sign all five files: the feed script takes the ARM64
+pair together or not at all, so no ARM64 install type is left without an
+update. A 0.4.1 ARM64 install has no updater entry of its own yet; once the
+feed lists 0.4.2 it sees the update, because Desktop reads
+`releases/latest/download/latest.json` and picks the entry for its own
+platform key.
 
 Write release notes from this version's dated section in
 `CHANGELOG.md`. Headings look like `## 0.3.2 (2026-11-15)`, not an
 Unreleased section. Confirm `notes.md` is not empty before continuing.
 
-Then write `latest.json` from the signed x64 and Linux AppImage files.
+Then write `latest.json` from the five signed files.
 The script reads each `.sig`, checks the signed version and file name,
 and with `--verify` checks the signature against the public key in
 `desktop/src-tauri/tauri.conf.json`:
@@ -158,6 +184,8 @@ awk -v v="## $ver " 'index($0,v)==1{f=1;next} f&&/^## /{exit} f' /path/to/Tensor
     --appimage Tensorseed.Desktop_{$ver}_amd64.AppImage \
     --nsis Tensorseed.Desktop_{$ver}_x64-setup.exe \
     --msi Tensorseed.Desktop_{$ver}_x64_en-US.msi \
+    --nsis-arm64 Tensorseed.Desktop_{$ver}_arm64-setup.exe \
+    --msi-arm64 Tensorseed.Desktop_{$ver}_arm64_en-US.msi \
     --out latest.json
 ```
 
@@ -181,7 +209,10 @@ gh release create $tag --repo $repo --title "Tensorseed $ver" --notes-file notes
 gh release upload $tag --repo $repo latest.json
 ```
 
-Check that `latest.json` is present, then open the release page and
+Check that `latest.json` lists five platforms (`linux-x86_64-appimage`,
+`windows-x86_64-nsis`, `windows-x86_64-msi`, `windows-aarch64-nsis`,
+`windows-aarch64-msi`) and is present on the release, then open the release
+page and
 verify a download against `SHA256SUMS` as in
 [RELEASE-KEY.md](../RELEASE-KEY.md).
 

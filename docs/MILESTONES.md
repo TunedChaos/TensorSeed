@@ -198,6 +198,7 @@ explorer UI existed so Desktop could reuse it.
 - [x] Flatpak app id `dev.tensorseed.Tensorseed` (0.3.0 and 0.3.1 used
       `dev.tensorseed.desktop`); uninstall the old id after upgrading
 - [x] Windows ARM64 Desktop installers (NSIS and MSI); the in-app updater
-      does not offer ARM64 updates yet
+      offers ARM64 updates from 0.4.2 (`windows-aarch64-nsis` and
+      `windows-aarch64-msi` in `latest.json`)
 - [x] CI builds every unsigned release asset on a `v*` tag, with SLSA
       attestations; signing stays on your signing machine

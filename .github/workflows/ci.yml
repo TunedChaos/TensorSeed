@@ -31,6 +31,8 @@ jobs:
         run: cargo doc --workspace --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
+      - name: Release scripts
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
   licenses:
     name: cargo-deny
@@ -82,10 +84,12 @@ jobs:
         run: pnpm --dir site test:links
 
   # Native Windows ARM64 build and smoke for the CLI and Tensorseed Desktop.
-  # Installers are uploaded as workflow artifacts only. Signing them, attaching
-  # them to a GitHub Release, and adding windows-aarch64 entries to latest.json
-  # is a later step. This job is allowed to fail until it has been green on a
-  # few runs; do not add it to required checks yet.
+  # Installers are uploaded as workflow artifacts only. At release time the
+  # release workflow builds them, they are signed by hand on the signing
+  # machine, and scripts/make-latest-json lists them as windows-aarch64-nsis
+  # and windows-aarch64-msi (docs/RELEASING.md). This job is allowed to fail
+  # until it has been green on a few runs; do not add it to required checks
+  # yet.
   #
   # The runner is the standard GitHub-hosted `windows-11-arm` image (Windows 11
   # ARM64). The CLI and Desktop are built for aarch64-pc-windows-msvc, which is

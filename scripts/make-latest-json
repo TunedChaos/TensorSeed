@@ -10,10 +10,16 @@ TAURI_SIGNING_PRIVATE_KEY set: each installer next to its `.sig` file.
         --appimage 'desktop/src-tauri/target/release/bundle/appimage/Tensorseed Desktop_0.3.0_amd64.AppImage' \\
         --nsis 'win/Tensorseed Desktop_0.3.0_x64-setup.exe' \\
         --msi 'win/Tensorseed Desktop_0.3.0_x64_en-US.msi' \\
+        --nsis-arm64 'win/Tensorseed Desktop_0.3.0_arm64-setup.exe' \\
+        --msi-arm64 'win/Tensorseed Desktop_0.3.0_arm64_en-US.msi' \\
         --verify --out latest.json
 
-Platform keys are `linux-x86_64-appimage`, `windows-x86_64-nsis`, and
-`windows-x86_64-msi`, so each Windows installer updates to the same kind.
+Platform keys are `linux-x86_64-appimage`, `windows-x86_64-nsis`,
+`windows-x86_64-msi`, `windows-aarch64-nsis`, and `windows-aarch64-msi`, so
+each Windows installer updates to the same kind on the same architecture.
+The two ARM64 flags go together: give both or neither, so no install type
+is left without an update. An x64 file name given as ARM64 (or the other
+way round) is refused.
 URLs point at the release assets of tag v<version> (GitHub stores a space
 in an asset name as a period; this script does the same). Every signature
 must carry `version:<version>` in its trusted comment, which Desktop
@@ -115,6 +121,8 @@ def main():
     ap.add_argument("--appimage", help="the Linux AppImage")
     ap.add_argument("--nsis", help="the Windows NSIS setup.exe")
     ap.add_argument("--msi", help="the Windows MSI")
+    ap.add_argument("--nsis-arm64", help="the Windows ARM64 NSIS setup.exe (give with --msi-arm64)")
+    ap.add_argument("--msi-arm64", help="the Windows ARM64 MSI (give with --nsis-arm64)")
     ap.add_argument("--verify", action="store_true", help="check every signature with minisign against the committed public key")
     ap.add_argument("--pubkey", help="public key to verify with instead of the committed one: a .pub file (Tauri base64 or minisign text) or the base64 string")
     ap.add_argument("--out", default="latest.json", help="output file (default: latest.json)")
@@ -131,13 +139,31 @@ def main():
     if a.verify:
         pubkey_text = load_pubkey(a.pubkey)
 
-    targets = [("linux-x86_64-appimage", a.appimage), ("windows-x86_64-nsis", a.nsis), ("windows-x86_64-msi", a.msi)]
+    if bool(a.nsis_arm64) != bool(a.msi_arm64):
+        fail("give both --nsis-arm64 and --msi-arm64, or neither, so no ARM64 install type is left without an update")
+
+    targets = [
+        ("linux-x86_64-appimage", a.appimage),
+        ("windows-x86_64-nsis", a.nsis),
+        ("windows-x86_64-msi", a.msi),
+        ("windows-aarch64-nsis", a.nsis_arm64),
+        ("windows-aarch64-msi", a.msi_arm64),
+    ]
     platforms = {}
     for key, path in targets:
         if not path:
             continue
         if not pathlib.Path(path).is_file():
             fail(f"{path} does not exist")
+        # The .sig only names the file it was made for, so an x64 installer
+        # passed as ARM64 would sign off. Tauri puts the architecture in the
+        # file name; check that it is the one for this platform key.
+        name = pathlib.Path(path).name.lower()
+        is_arm = "arm64" in name or "aarch64" in name
+        if key.startswith("windows-aarch64") and not is_arm:
+            fail(f"{pathlib.Path(path).name} is not an ARM64 installer (its name has no arm64); {key} needs the ARM64 build")
+        if key.startswith("windows-x86_64") and is_arm:
+            fail(f"{pathlib.Path(path).name} is an ARM64 installer; {key} needs the x64 build")
         sig_b64, sig_text = read_sig(path)
         fields = trusted_fields(sig_text)
         if fields.get("version", "").lstrip("v") != version:
@@ -148,7 +174,7 @@ def main():
             verify(path, sig_text, pubkey_text)
         platforms[key] = {"signature": sig_b64, "url": f"{base}/{urllib.parse.quote(asset_name(path))}"}
     if not platforms:
-        fail("give at least one of --appimage, --nsis, --msi")
+        fail("give at least one of --appimage, --nsis, --msi, --nsis-arm64, --msi-arm64")
 
     doc = {"version": version, "notes": notes, "pub_date": pub_date, "platforms": platforms}
     pathlib.Path(a.out).write_text(json.dumps(doc, indent=2) + "\n")
