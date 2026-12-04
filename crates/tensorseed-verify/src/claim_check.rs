@@ -255,6 +255,148 @@ pub struct ClaimReport {
     pub verdict: ClaimVerdict,
     /// Counts by status.
     pub counts: Counts,
+    /// What the endpoint's model list says about `served_model_id`. Present
+    /// only when it was asked for (`check-claim --check-models` or
+    /// `--models-file`), and kept apart from `checks` and `verdict`: a
+    /// model list never changes the claim verdict. Added in 0.4.2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<ModelsReport>,
+}
+
+/// Outcome of comparing a claim's `served_model_id` with a model list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ModelsStatus {
+    /// `served_model_id` is in the list (exact, case-sensitive).
+    Match,
+    /// The list was read and `served_model_id` is not in it.
+    Mismatch,
+    /// The list could not be read or understood.
+    Inconclusive,
+}
+
+impl ModelsStatus {
+    /// `match`, `mismatch`, or `inconclusive`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Match => "match",
+            Self::Mismatch => "mismatch",
+            Self::Inconclusive => "inconclusive",
+        }
+    }
+}
+
+/// The `models` section of a claim report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelsReport {
+    /// Result.
+    pub status: ModelsStatus,
+    /// Where the list came from: the models URL (no query), or the file.
+    pub source: String,
+    /// The first [`MODELS_SHOWN`] ids listed.
+    pub listed: Vec<String>,
+    /// How many ids the list holds in all.
+    pub listed_total: usize,
+    /// One line explanation.
+    pub message: String,
+}
+
+/// How many listed ids a report carries.
+pub const MODELS_SHOWN: usize = 50;
+/// Most ids read from a list; a longer one is not understood.
+pub const MODELS_MAX: usize = 10_000;
+
+/// Read the ids from a model list: an OpenAI style `{"data": [{"id": ...}]}`
+/// document, a bare array of ids, or a bare array of `{"id": ...}` objects.
+///
+/// # Errors
+///
+/// Returns a one line reason when the document is none of those, has no id
+/// that is a string, or holds more than [`MODELS_MAX`] entries.
+pub fn parse_models(body: &[u8]) -> Result<Vec<String>, String> {
+    let v: serde_json::Value =
+        serde_json::from_slice(body).map_err(|_| "the model list is not JSON".to_string())?;
+    let arr = match &v {
+        serde_json::Value::Array(a) => a,
+        serde_json::Value::Object(o) => match o.get("data") {
+            Some(serde_json::Value::Array(a)) => a,
+            _ => return Err("the model list has no `data` array".into()),
+        },
+        _ => return Err("the model list is not an array or an object with `data`".into()),
+    };
+    if arr.len() > MODELS_MAX {
+        return Err(format!("the model list has more than {MODELS_MAX} entries"));
+    }
+    let mut ids = Vec::with_capacity(arr.len());
+    for e in arr {
+        match e {
+            serde_json::Value::String(s) => ids.push(s.clone()),
+            serde_json::Value::Object(o) => match o.get("id").and_then(serde_json::Value::as_str) {
+                Some(s) => ids.push(s.to_string()),
+                None => return Err("a model list entry has no string `id`".into()),
+            },
+            _ => return Err("a model list entry is not a string or an object".into()),
+        }
+    }
+    Ok(ids)
+}
+
+/// Compare `served_model_id` with the ids of a model list. Pure.
+///
+/// An exact, case-sensitive match is `match`. Otherwise it is `mismatch`,
+/// and the message names a case-insensitive near match or an id that ends
+/// with the served id (some runtimes list a path or an alias), because
+/// that is the usual cause. An empty list is a mismatch.
+#[must_use]
+pub fn compare_models(served: &str, listed: &[String], source: &str) -> ModelsReport {
+    let shown: Vec<String> = listed.iter().take(MODELS_SHOWN).cloned().collect();
+    let (status, message) = if listed.iter().any(|m| m == served) {
+        (ModelsStatus::Match, format!("the endpoint lists {served}"))
+    } else if listed.is_empty() {
+        (
+            ModelsStatus::Mismatch,
+            format!("the endpoint lists no models, so it does not list {served}"),
+        )
+    } else {
+        let near = listed
+            .iter()
+            .find(|m| m.eq_ignore_ascii_case(served))
+            .map(|m| format!("; {m} differs only in letter case, and ids match exactly"))
+            .or_else(|| {
+                listed
+                    .iter()
+                    .find(|m| m.ends_with(&format!("/{served}")) || served.ends_with(&format!("/{m}")))
+                    .map(|m| format!("; {m} looks like a path or alias for it, which the claim should not use"))
+            })
+            .unwrap_or_default();
+        (
+            ModelsStatus::Mismatch,
+            format!(
+                "the endpoint lists {} model(s) and none is {served}{near}",
+                listed.len()
+            ),
+        )
+    };
+    ModelsReport {
+        status,
+        source: source.into(),
+        listed: shown,
+        listed_total: listed.len(),
+        message,
+    }
+}
+
+/// A report for a list that could not be read.
+#[must_use]
+pub fn models_inconclusive(source: &str, why: &str) -> ModelsReport {
+    ModelsReport {
+        status: ModelsStatus::Inconclusive,
+        source: source.into(),
+        listed: Vec::new(),
+        listed_total: 0,
+        message: why.into(),
+    }
 }
 
 /// Number of checks by status.
@@ -314,6 +456,7 @@ impl ClaimReport {
             checks: Vec::new(),
             verdict: ClaimVerdict::Inconclusive,
             counts: Counts::default(),
+            models: None,
         }
     }
 
@@ -1551,6 +1694,52 @@ mod tests {
             status(&check_catalog(&c, &s, &fresh).0, "freshness"),
             Status::Fail
         );
+    }
+
+    #[test]
+    fn model_lists_are_read_and_compared() {
+        let ids = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let r = |s: &str, l: &[&str]| compare_models(s, &ids(l), "list");
+        assert_eq!(r("a/b", &["x", "a/b"]).status, ModelsStatus::Match);
+        // Duplicates are fine.
+        assert_eq!(r("a", &["a", "a"]).status, ModelsStatus::Match);
+        let m = r("Llama-8B", &["llama-8b"]);
+        assert_eq!(m.status, ModelsStatus::Mismatch);
+        assert!(m.message.contains("letter case"), "{}", m.message);
+        let m = r("llama", &["/models/llama"]);
+        assert_eq!(m.status, ModelsStatus::Mismatch);
+        assert!(m.message.contains("path or alias"), "{}", m.message);
+        let m = r("llama", &[]);
+        assert_eq!(m.status, ModelsStatus::Mismatch);
+        assert_eq!(m.listed_total, 0);
+        // A long list reports the first 50 and the full count, and still
+        // matches an id past the first 50.
+        let big: Vec<String> = (0..300).map(|i| format!("m{i}")).collect();
+        let m = compare_models("m299", &big, "list");
+        assert_eq!(m.status, ModelsStatus::Match);
+        assert_eq!((m.listed.len(), m.listed_total), (MODELS_SHOWN, 300));
+        // Documents.
+        let p = |s: &str| parse_models(s.as_bytes());
+        assert_eq!(
+            p(r#"{"object":"list","data":[{"id":"a"},{"id":"b","x":1}]}"#).unwrap(),
+            ids(&["a", "b"])
+        );
+        assert_eq!(p(r#"["a","b"]"#).unwrap(), ids(&["a", "b"]));
+        assert_eq!(p(r#"[{"id":"a"}]"#).unwrap(), ids(&["a"]));
+        for bad in [
+            "",
+            "<html>",
+            "7",
+            r#"{"data":"x"}"#,
+            r#"{"models":[]}"#,
+            r#"[1]"#,
+            r#"[{"name":"a"}]"#,
+            r#"[{"id":5}]"#,
+        ] {
+            assert!(p(bad).is_err(), "{bad}");
+        }
+        let huge = format!("[{}]", vec!["\"a\""; MODELS_MAX + 1].join(","));
+        assert!(p(&huge).is_err());
     }
 
     #[test]
