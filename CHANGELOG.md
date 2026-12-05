@@ -11,9 +11,10 @@ pnpm 12.
 - No existing format changes. Claims, `claim_sha256`, response signatures,
   receipts, revocation lists, the serving record, the EAS schema (and its
   UID), and EAS plans and reports are exactly as in 0.4.2.
-- `ts.attestation-plan/1` gains two optional fields (`cluster`,
-  `instructions`) and the `read` section of `ts.attestation-check/1` gains
-  two (`cluster`, `genesis_hash`). All are present only for a `sas` target.
+- `ts.attestation-plan/1` gains three optional fields (`cluster`,
+  `instructions`, and, only with `--blockhash`, `transaction`) and the
+  `read` section of `ts.attestation-check/1` gains two (`cluster`,
+  `genesis_hash`). All are present only for a `sas` target.
 - The one new frozen format is the Solana credential and schema: credential
   `tensorseed`, schema `tensorseed.serving-claim` version 1, the same ten
   fields as the EAS schema, and the claim's `claim_sha256` as the nonce.
@@ -41,6 +42,22 @@ pnpm 12.
   code (SHA-256 of its program data) or `program_code` fails and nothing is
   read. The upgrade authority is reported. The read-only client gains
   exactly two methods (`getGenesisHash`, `getMultipleAccounts`).
+- `attest-serving --blockhash <hash>` (sas targets): with a recent
+  blockhash you fetched, the plan also carries a complete unsigned
+  transaction (legacy message, base64 and base58, the message to sign, the
+  signers, and the size) that a wallet or signing tool can sign. It works
+  for the registration, the attestation, and the revocation. The hash is
+  checked for form only, a blockhash lives about a minute, and Tensorseed
+  never signs or sends. The tests decode every transaction with
+  `@solana/kit`, compile the same instructions with it, require kit to
+  re-encode it to the same bytes, and have kit sign it and verify the
+  signature (`scripts/vectors/sas-tx-golden.mjs`); `sas-fixtures.mjs` also
+  signs them with throwaway keys and runs them on the deployed program in
+  LiteSVM, where they leave exactly the accounts the planned instructions
+  do.
+- `check-attestation --strict-authority` (sas, with `--rpc`): an upgrade
+  authority other than the pinned one fails `program_authority` (exit 1)
+  instead of warning. The default is unchanged.
 - Golden vectors from two independent SAS client libraries that agree on
   every byte (`scripts/vectors/sas-golden.mjs`), account fixtures written
   by the deployed program run locally from its pinned bytes

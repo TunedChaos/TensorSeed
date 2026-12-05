@@ -731,7 +731,11 @@ Each plan lists one transaction's instructions: the program, every account
 with its role, and the data in base64. Your wallet is the fee payer and the
 only signer. Build and send the transaction from your own wallet or a tool
 you trust; check the cluster's genesis hash and the program id in the plan
-first. There is no UID to keep: the attestation's address is derived from
+first. If your signing tool wants a finished transaction, fetch a recent
+blockhash and add `--blockhash <hash>` to any of these commands: the plan
+then also holds an unsigned transaction to sign (base64 and base58). A
+blockhash is good for only about a minute, so sign and send promptly.
+Tensorseed never signs or sends. There is no UID to keep: the attestation's address is derived from
 the claim, so anyone can check it with only the claim:
 
 ```sh
@@ -744,7 +748,8 @@ To revoke, `tensorseed attest-serving served-weights.json -t sas:devnet
 rent comes back). SAS keeps no record of a closed attestation, so also
 publish a claim revocation with `revoke-claim`. The SAS program is
 upgradeable by its operator; Tensorseed pins its code by hash and
-`check-attestation --rpc` fails if it changes. Read "Trusting the SAS
+`check-attestation --rpc` fails if it changes, and `--strict-authority`
+also fails when the program's upgrade authority changes. Read "Trusting the SAS
 program" in
 [INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#49-on-chain-attestations-041-optional)
 before you rely on it.

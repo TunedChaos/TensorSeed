@@ -1125,10 +1125,12 @@ reads.
 | Command | What it does |
 |---|---|
 | `tensorseed attest-serving <claim.json> --target <t> [--out plan.json]` | Checks the claim offline (the `check-claim` document, expiry, revocation, and a required wallet signature; a failing or unsigned claim gets no plan, and the error names `claim-serving --sig`), derives the record, and prints a `ts.attestation-plan/1` |
+| `tensorseed attest-serving <claim.json> -t sas:<cluster> --blockhash <hash>` | 0.4.3: also prints a complete unsigned transaction (base64 and base58) for a wallet or tool to sign. Works with `--register-schema` and `--revoke`. sas only; Tensorseed checks the hash's form, never signs, never sends |
 | `tensorseed attest-serving --list-targets` | The encoders and the wallet kinds each accepts |
 | `tensorseed attest-serving <claim.json> --target <t> --revoke <uid>` | The plan to revoke an attestation the seller made (allowed for an expired or revoked claim). For `sas:*` (0.4.3) the address comes from the claim, so `--revoke` may be given without a value |
 | `tensorseed attest-serving --target <t> --register-schema` | The one-time schema registration, for a deployment that does not have the Tensorseed schema yet. For `sas:*` (0.4.3), the seller's own credential and schema, with `--authority <wallet>` |
 | `tensorseed check-attestation <claim.json> --target <t> --attestation <copy.json>` | Offline: compares a saved copy of an attestation with the claim. The claim must be signed by its `seller_wallet` |
+| `tensorseed check-attestation <claim.json> -t sas:<cluster> --rpc <url> --strict-authority` | 0.4.3: a program upgrade authority other than the pinned one fails `program_authority` (exit 1) instead of warning |
 | `tensorseed check-attestation <claim.json> --target <t> --rpc <url> --uid <uid>` (or `--tx <hash>`) | 0.4.2: reads the attestation from a JSON-RPC node you choose instead of a saved copy, then runs the same checks (see "Reading from a node" below). For `sas:*` (0.4.3) no `--uid` is needed: the addresses come from the claim |
 
 **The record.** A claim becomes a neutral `ts.serving-record/1`, derived
@@ -1385,6 +1387,49 @@ in order; the wallet is the fee payer and the only signer. Build one
 transaction with them in any wallet or tool you trust. Try `sas:devnet`
 first.
 
+**An unsigned transaction (`--blockhash`, 0.4.3).** A wallet that cannot
+build the transaction itself (a signing tool, a hardware wallet script, an
+offline machine) can be given a finished one. Fetch a recent blockhash from
+a node you trust (its `getLatestBlockhash` answer), then pass it:
+
+```sh
+BH=$(curl -s -X POST -H 'content-type: application/json' https://<node> \
+  -d '{"jsonrpc":"2.0","id":1,"method":"getLatestBlockhash","params":[{"commitment":"confirmed"}]}' \
+  | jq -r .result.value.blockhash)
+tensorseed attest-serving served-weights.json -t sas:devnet --blockhash "$BH" --out plan.json
+```
+
+The plan then also has a `transaction` object (additive, absent without
+`--blockhash`): the `version` (`legacy`), the `fee_payer`, the
+`recent_blockhash`, the `signers` in signature order, the `message_base64`
+(the exact bytes each signer signs), the `transaction_base64` and
+`transaction_base58` (the transaction with every signature slot zero), and
+its size in `bytes`. It works with `--register-schema` (both setup
+instructions in one transaction, 603 bytes) and `--revoke` too. The fee
+payer is the claim's wallet, and the signers come from the instructions:
+for every Tensorseed plan that is the wallet alone.
+
+- Tensorseed validates the blockhash's form (base58, 32 bytes, not all
+  zero) and never contacts a node. A blockhash is accepted for only about
+  60 to 90 seconds after the node issued it, so fetch it right before you
+  run the command and sign promptly; if it expires, run the command again.
+- Tensorseed never signs and never sends. Sign `message_base64` with the
+  wallet's key in a tool you trust, put each signature in its slot at the
+  start of the transaction, and send it with `sendTransaction`. `solana
+  decode-transaction` (Solana CLI) and the explorer's transaction inspector
+  show what an unsigned transaction does; read it before you sign.
+- The order of keys inside each role (writable signers, read-only signers,
+  writable, read-only) is the order of first use, the program before its
+  accounts. Clients differ on that order and any order is valid; the roles
+  themselves, which the runtime enforces, are the same as every client's.
+  The tests decode the transactions with `@solana/kit`, compile the same
+  instructions with it, require the same message apart from key order
+  inside a role, require kit to re-encode it to the same bytes, and have
+  kit sign it with a throwaway key and verify the signature
+  (`scripts/vectors/sas-tx-golden.mjs`).
+- Only the legacy message format is built; the transaction must fit in
+  1232 bytes (the largest, the registration, is 603).
+
 A saved copy for `check-attestation --attestation` is one JSON object
 with the three accounts, each as `solana account <address> --output json`
 prints it (or the `value` of a `getAccountInfo` answer with base64 data);
@@ -1433,7 +1478,8 @@ tensorseed check-attestation claim.json -t sas:mainnet \
    `afacc7215d6ab6759bcf5edb958a1ad1d9de7559d53ac807c6aa4775a1a5a357`. If
    not, `program_code` fails and the accounts are not checked. The upgrade
    authority is reported (`program_authority`): the pinned one passes, no
-   authority passes as immutable, and another one is a warning.
+   authority passes as immutable, and another one is a warning, or, with
+   `--strict-authority`, a failure (exit 1).
 4. The three accounts go through the same checks as a saved copy.
 
 The `read` section then has `cluster` and `genesis_hash` in place of
@@ -1458,6 +1504,15 @@ attestation:
 - The SAS source has moved on (a 2.0.0 release is not deployed). Account
   layouts are the same, and an upgrade to it would still fail the code pin
   until Tensorseed re-checks and re-pins it.
+
+To hear about a change of whoever can replace the program, add
+`--strict-authority` to a sas `--rpc` check. Then an upgrade authority other
+than the pinned one makes `program_authority` fail (exit 1) with both
+authorities in the detail, instead of warning. It changes nothing else, and
+it is for sas only (an EAS contract has no upgrade authority). A marketplace
+that gates money on an attestation may want it on; leave it off if you would
+rather keep accepting claims while a legitimate change of authority is
+reviewed, since the code pin already catches a change of code.
 
 The code pin is what makes an `--rpc` read safe to rely on: if the program
 changes, every read fails `program_code` until a Tensorseed release pins
