@@ -1527,6 +1527,13 @@ fn diff(got: &Data, want: &Data) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// A 32-byte stand-in for tests, hashed from a published label so it
+    /// is not a hard-coded secret or nonce.
+    fn test_bytes(label: &str) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(format!("tensorseed test vector: {label}").as_bytes()).into()
+    }
+
     #[test]
     fn built_in_addresses_decode() {
         for s in [PROGRAM_ID, SYSTEM_PROGRAM, UPGRADEABLE_LOADER, PROGRAM_DATA] {
@@ -1554,7 +1561,11 @@ mod tests {
         assert!(!is_on_curve(&c));
         let s = schema_address(&c);
         assert!(!is_on_curve(&s));
-        assert!(!is_on_curve(&attestation_address(&c, &s, &[9; 32])));
+        assert!(!is_on_curve(&attestation_address(
+            &c,
+            &s,
+            &test_bytes("pda nonce")
+        )));
         assert!(!is_on_curve(&event_authority()));
         // A known on-curve point (the Ed25519 base point) and a seed that
         // is too long.
@@ -1574,9 +1585,10 @@ mod tests {
         assert_eq!(&cc[5..15], b"tensorseed");
         assert_eq!(&cc[15..19], &1u32.to_le_bytes());
         assert_eq!(&cc[19..], &a);
-        let ca = create_attestation_data(&[2; 32], &[5, 6], -1);
+        let nonce = test_bytes("attestation nonce");
+        let ca = create_attestation_data(&nonce, &[5, 6], -1);
         assert_eq!(ca[0], 6);
-        assert_eq!(&ca[1..33], &[2; 32]);
+        assert_eq!(&ca[1..33], &nonce);
         assert_eq!(&ca[33..37], &2u32.to_le_bytes());
         assert_eq!(&ca[37..39], &[5, 6]);
         assert_eq!(&ca[39..], &(-1i64).to_le_bytes());
