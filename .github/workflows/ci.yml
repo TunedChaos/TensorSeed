@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# Least privilege: no job here pushes, comments, or publishes.
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
@@ -87,9 +91,8 @@ jobs:
   # Installers are uploaded as workflow artifacts only. At release time the
   # release workflow builds them, they are signed by hand on the signing
   # machine, and scripts/make-latest-json lists them as windows-aarch64-nsis
-  # and windows-aarch64-msi (docs/RELEASING.md). This job is allowed to fail
-  # until it has been green on a few runs; do not add it to required checks
-  # yet.
+  # and windows-aarch64-msi (docs/RELEASING.md). This job is a required check
+  # on main, so keep its name exactly as is.
   #
   # The runner is the standard GitHub-hosted `windows-11-arm` image (Windows 11
   # ARM64). The CLI and Desktop are built for aarch64-pc-windows-msvc, which is
@@ -98,7 +101,6 @@ jobs:
   windows-arm64:
     name: Windows ARM64 (CLI + Desktop)
     runs-on: windows-11-arm
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
