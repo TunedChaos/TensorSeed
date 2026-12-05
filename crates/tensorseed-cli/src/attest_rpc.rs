@@ -372,6 +372,9 @@ pub struct SasRequest<'a> {
     /// The pinned code hash: always [`sas::PROGRAM_CODE_SHA256`] outside
     /// this module's tests (which cannot ship the real program).
     pub code_sha256: &'a str,
+    /// An upgrade authority other than the pinned one fails
+    /// `program_authority` instead of warning.
+    pub strict_authority: bool,
 }
 
 /// One account as a node returned it.
@@ -566,11 +569,19 @@ pub async fn read_sas(req: &SasRequest<'_>) -> Result<ChainResult> {
                 Status::Pass,
                 format!("upgradeable by {u}, the authority when it was pinned; the code pin above is what is relied on"),
             ),
+            Some(u) if req.strict_authority => check(
+                "program_authority",
+                Status::Fail,
+                format!(
+                    "the upgrade authority is now {u}, not {} as when it was pinned, and --strict-authority was given. The code is unchanged, but whoever holds {u} can replace it; check why it changed before you trust this program again",
+                    c.upgrade_authority
+                ),
+            ),
             Some(u) => check(
                 "program_authority",
                 Status::Warn,
                 format!(
-                    "the upgrade authority is now {u}, not {} as when it was pinned. The code is unchanged, but whoever holds {u} can replace it",
+                    "the upgrade authority is now {u}, not {} as when it was pinned. The code is unchanged, but whoever holds {u} can replace it (add --strict-authority to fail on this)",
                     c.upgrade_authority
                 ),
             ),
@@ -714,6 +725,14 @@ mod tests {
     }
 
     async fn read(accounts: Vec<Value>, nodes: usize) -> (Result<ChainResult>, Vec<Value>) {
+        read_with(accounts, nodes, false).await
+    }
+
+    async fn read_with(
+        accounts: Vec<Value>,
+        nodes: usize,
+        strict_authority: bool,
+    ) -> (Result<ChainResult>, Vec<Value>) {
         let node = Node {
             accounts,
             params: std::sync::Arc::default(),
@@ -738,6 +757,7 @@ mod tests {
             endpoints: &eps,
             addresses: a,
             code_sha256: &hash,
+            strict_authority,
         })
         .await;
         let p = node.params.lock().unwrap().clone();
@@ -831,6 +851,43 @@ mod tests {
         let (r, _) = read(acc, 1).await;
         let got = SasCopy::parse(&r.unwrap().copy.unwrap()).unwrap();
         assert!(got.attestation.is_none() && got.credential.is_some());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn strict_authority_fails_only_a_changed_authority() {
+        let (_, copy) = fixture();
+        let pinned = sas::CLUSTERS[0].upgrade_authority;
+        let other = sas::CLUSTERS[1].upgrade_authority;
+        // Default: a changed authority warns (and the copy is still read).
+        let (r, _) = read_with(accounts(sas::PROGRAM_DATA, Some(other), &copy), 2, false).await;
+        let r = r.unwrap();
+        let p = status(&r, "program_authority");
+        assert_eq!(p.status, Status::Warn);
+        assert!(p.detail.contains("--strict-authority"));
+        assert!(r.copy.is_some());
+        // --strict-authority: the same read fails the same named check, and
+        // names both authorities. The other checks are unaffected, so a
+        // report shows exactly one new failure.
+        let (r, _) = read_with(accounts(sas::PROGRAM_DATA, Some(other), &copy), 2, true).await;
+        let r = r.unwrap();
+        let p = status(&r, "program_authority");
+        assert_eq!(p.status, Status::Fail);
+        assert!(p.detail.contains(other) && p.detail.contains(pinned));
+        let failed: Vec<&str> = r
+            .checks
+            .iter()
+            .filter(|c| c.status == Status::Fail)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(failed, ["program_authority"]);
+        assert_eq!(status(&r, "program_code").status, Status::Pass);
+        // The pinned authority and an immutable program still pass.
+        for auth in [Some(pinned), None] {
+            let (r, _) = read_with(accounts(sas::PROGRAM_DATA, auth, &copy), 2, true).await;
+            let r = r.unwrap();
+            assert_eq!(status(&r, "program_authority").status, Status::Pass);
+            assert!(!r.checks.iter().any(|c| c.status == Status::Fail));
+        }
     }
 
     fn a_key() -> [u8; 32] {

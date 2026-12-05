@@ -1229,6 +1229,14 @@ pub struct AttestServingArgs {
     /// claims (base58, or `solana:` and base58). It owns the credential.
     #[arg(long, value_name = "WALLET", requires = "register_schema")]
     pub authority: Option<String>,
+    /// For a sas plan: a recent blockhash you fetched from a node you
+    /// trust (its `getLatestBlockhash` answer). The plan then also carries a complete
+    /// unsigned transaction, in base64 and base58, for your wallet or a
+    /// signing tool to sign. A blockhash is accepted for only about 60 to
+    /// 90 seconds. Tensorseed checks its form, never signs, and never
+    /// sends.
+    #[arg(long, value_name = "BLOCKHASH", conflicts_with = "list_targets")]
+    pub blockhash: Option<String>,
     /// Write the plan JSON to this file (it must not exist) instead of
     /// printing text.
     #[arg(long, short = 'o', value_name = "PATH")]
@@ -1309,6 +1317,12 @@ pub struct CheckAttestationArgs {
     /// For the bare `eas` target with `--rpc`: the EAS contract address.
     #[arg(long, value_name = "ADDRESS", requires = "rpc")]
     pub eas: Option<String>,
+    /// With `--rpc` and a sas target: fail, instead of warn, when the
+    /// program's upgrade authority is not the one Tensorseed pinned (check
+    /// `program_authority`, exit 1). Use it when you want to hear about a
+    /// change of whoever can replace the program before you trust it again.
+    #[arg(long, requires = "rpc")]
+    pub strict_authority: bool,
     /// Also check this revocation list (file or URL; repeatable).
     #[arg(long, value_name = "PATH|URL")]
     pub revocations: Vec<String>,

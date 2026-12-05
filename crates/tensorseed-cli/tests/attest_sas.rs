@@ -25,6 +25,7 @@ use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 const FROZEN_CLAIMS: &str = "../tensorseed-verify/tests/fixtures/vectors/claims-0.3.2.json";
 const FIXTURES: &str = "../tensorseed-attest/tests/fixtures/sas-fixtures.json";
 const GOLDEN: &str = "../tensorseed-attest/tests/fixtures/sas-golden.json";
+const TX_VECTORS: &str = "../tensorseed-attest/tests/fixtures/sas-tx-vectors.json";
 const SECRET: &str = "S3CR3TK3Y";
 
 fn here(p: &str) -> PathBuf {
@@ -281,15 +282,18 @@ impl Node {
     /// code that is not the pinned code (the real program is not shipped
     /// with the tests). Every read through it must fail `program_code`.
     fn upgraded() -> Self {
+        Self::upgraded_by(sas::CLUSTERS[0].upgrade_authority)
+    }
+
+    /// The same, with `authority` as the program's upgrade authority.
+    fn upgraded_by(authority: &str) -> Self {
         let copy = fixture("attested solana-evergreen");
         let mut prog = vec![2, 0, 0, 0];
         prog.extend_from_slice(&sas::decode_address(sas::PROGRAM_DATA, "x").unwrap());
         let mut pd = vec![3, 0, 0, 0];
         pd.extend_from_slice(&400_000_000u64.to_le_bytes());
         pd.push(1);
-        pd.extend_from_slice(
-            &sas::decode_address(sas::CLUSTERS[0].upgrade_authority, "x").unwrap(),
-        );
+        pd.extend_from_slice(&sas::decode_address(authority, "x").unwrap());
         pd.extend_from_slice(b"\x7fELF some other code");
         Self {
             genesis: sas::CLUSTERS[0].genesis_hash.into(),
@@ -461,4 +465,174 @@ fn the_sas_flags_go_together() {
         let o = check(&e, &args);
         assert_eq!(code(&o), 2, "{args:?}: {}", err(&o));
     }
+}
+
+fn check_named(rep: &Value, name: &str) -> Value {
+    rep["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == name)
+        .unwrap_or_else(|| panic!("{name}: {rep}"))
+        .clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn strict_authority_turns_a_changed_authority_into_a_named_failure() {
+    let e = env();
+    let other = sas::CLUSTERS[1].upgrade_authority;
+    let pinned = sas::CLUSTERS[0].upgrade_authority;
+    // The default: a changed authority is a warning. (The stand-in code
+    // here is not the pinned code, so the run fails on program_code in
+    // both cases; only the authority check differs.)
+    let srv = serve(&Node::upgraded_by(other)).await;
+    let o = check(&e, &["--rpc", &keyed(&srv), "--json"]);
+    assert_eq!(code(&o), 1, "{}", err(&o));
+    let rep: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(check_named(&rep, "program_authority")["status"], "warn");
+    // With the flag: the same check fails, naming both authorities.
+    let o = check(&e, &["--rpc", &keyed(&srv), "--json", "--strict-authority"]);
+    assert_eq!(code(&o), 1, "{}", err(&o));
+    no_secret(&o);
+    let rep: Value = serde_json::from_slice(&o.stdout).unwrap();
+    let c = check_named(&rep, "program_authority");
+    assert_eq!(c["status"], "fail");
+    let d = c["detail"].as_str().unwrap();
+    assert!(d.contains(other) && d.contains(pinned) && d.contains("--strict-authority"));
+    // The pinned authority still passes with the flag.
+    let srv = serve(&Node::upgraded()).await;
+    let o = check(&e, &["--rpc", &keyed(&srv), "--json", "--strict-authority"]);
+    let rep: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(check_named(&rep, "program_authority")["status"], "pass");
+    // The text report names the check too.
+    let srv = serve(&Node::upgraded_by(other)).await;
+    let o = check(&e, &["--rpc", &keyed(&srv), "--strict-authority"]);
+    assert_eq!(code(&o), 1);
+    assert!(out(&o).contains("program_authority"), "{}", out(&o));
+}
+
+#[test]
+fn strict_authority_needs_rpc_and_a_sas_target() {
+    let e = env();
+    // Without --rpc.
+    let o = check(&e, &["--strict-authority"]);
+    assert_eq!(code(&o), 2, "{}", err(&o));
+    // With an EAS target (no upgrade authority to compare).
+    let o = run(
+        e.dir.path(),
+        &[
+            "check-attestation",
+            e.claim.to_str().unwrap(),
+            "-t",
+            "eas:base",
+            "--rpc",
+            "http://127.0.0.1:1",
+            "--uid",
+            &format!("0x{}", "00".repeat(32)),
+            "--strict-authority",
+        ],
+    );
+    assert_eq!(code(&o), 2, "{}", err(&o));
+}
+
+// ---------------------------------------------------------------------------
+// --blockhash: the unsigned transaction.
+// ---------------------------------------------------------------------------
+
+fn tx_vector(action: &str) -> Value {
+    let v = read_json(TX_VECTORS);
+    let one = v["vectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == "solana-evergreen" && e["action"] == action)
+        .unwrap()
+        .clone();
+    json!({"blockhash": v["blockhash"], "vector": one})
+}
+
+#[test]
+fn blockhash_adds_the_unsigned_transaction_kit_checked() {
+    let e = env();
+    let claim = e.claim.to_str().unwrap();
+    let g = golden();
+    let wallet = g["wallet"].as_str().unwrap();
+    let register = tx_vector("register-schema");
+    let bh = register["blockhash"].as_str().unwrap().to_string();
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        (
+            "register-schema",
+            vec![
+                "--register-schema",
+                "-t",
+                "sas:devnet",
+                "--authority",
+                wallet,
+            ],
+        ),
+        ("attest", vec![claim, "-t", "sas:devnet"]),
+        ("revoke", vec![claim, "-t", "sas:devnet", "--revoke"]),
+    ];
+    for (action, mut args) in cases {
+        args.extend(["--blockhash", &bh, "--json"]);
+        let o = plan(&e, &args);
+        assert_eq!(code(&o), 0, "{action}: {}", err(&o));
+        let p: Value = serde_json::from_slice(&o.stdout).unwrap();
+        let want = &tx_vector(action)["vector"]["transaction"];
+        assert_eq!(&p["transaction"], want, "{action}");
+        assert_eq!(p["transaction"]["fee_payer"], wallet);
+        assert_eq!(p["transaction"]["signers"], json!([wallet]));
+        assert_eq!(p["transaction"]["recent_blockhash"], bh.as_str());
+        let w = p["warnings"].to_string();
+        assert!(w.contains("60 to 90 seconds"), "{w}");
+        // The instructions are still listed, unchanged.
+        assert!(p["instructions"].as_array().is_some());
+    }
+    // The text form prints both encodings.
+    let o = plan(&e, &[claim, "-t", "sas:devnet", "--blockhash", &bh]);
+    assert_eq!(code(&o), 0);
+    let want = &tx_vector("attest")["vector"]["transaction"];
+    assert!(out(&o).contains(want["transaction_base64"].as_str().unwrap()));
+    assert!(out(&o).contains(want["transaction_base58"].as_str().unwrap()));
+    assert!(out(&o).contains("unsigned transaction"));
+    // Without --blockhash a plan has no transaction.
+    let o = plan(&e, &[claim, "-t", "sas:devnet", "--json"]);
+    let p: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(p.get("transaction").is_none());
+}
+
+#[test]
+fn a_bad_blockhash_or_target_is_refused() {
+    let e = env();
+    let claim = e.claim.to_str().unwrap();
+    let good = bs58_of(7);
+    for bad in [
+        "short".to_string(),
+        "0OIl0OIl0OIl0OIl0OIl0OIl0OIl0OIl0OIl".to_string(),
+        "11111111111111111111111111111111".to_string(),
+        bs58_of_len(31),
+        bs58_of_len(33),
+        "z".repeat(60),
+    ] {
+        let o = plan(&e, &[claim, "-t", "sas:devnet", "--blockhash", &bad]);
+        assert_eq!(code(&o), 2, "{bad}: {}", out(&o));
+        assert!(!out(&o).contains("unsigned transaction"));
+    }
+    // An EVM target has no transaction to build.
+    let o = plan(&e, &[claim, "-t", "eas:base", "--blockhash", &good]);
+    assert_eq!(code(&o), 2);
+    assert!(err(&o).contains("--blockhash is for sas"), "{}", err(&o));
+    let o = plan(&e, &["-t", "json", "--blockhash", &good, claim]);
+    assert_eq!(code(&o), 2);
+    // Not with --list-targets.
+    let o = plan(&e, &["--list-targets", "--blockhash", &good]);
+    assert_eq!(code(&o), 2);
+}
+
+fn bs58_of_len(n: usize) -> String {
+    bs58::encode(vec![7u8; n]).into_string()
+}
+
+fn bs58_of(b: u8) -> String {
+    bs58::encode([b; 32]).into_string()
 }

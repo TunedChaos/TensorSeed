@@ -97,6 +97,12 @@ pub async fn attest_serving(args: &crate::cli::AttestServingArgs) -> anyhow::Res
         );
     }
     opts.authority.clone_from(&args.authority);
+    if args.blockhash.is_some() && enc.id() != "sas" {
+        bail!(
+            "--blockhash is for sas targets: an EVM wallet fills in the nonce and gas itself, so there is no transaction to build"
+        );
+    }
+    opts.blockhash.clone_from(&args.blockhash);
     opts.chain_id = args.chain_id;
     opts.eas.clone_from(&args.eas);
     opts.schema_registry.clone_from(&args.schema_registry);
@@ -222,6 +228,18 @@ fn print_text(p: &AttestationPlan) {
             println!("       data (base64)        {}", ix.data_base64);
         }
     }
+    if let Some(t) = &p.transaction {
+        println!(
+            "\nunsigned transaction ({}, {} bytes; every signature is zero)",
+            t.version, t.bytes
+        );
+        println!("  fee payer          {}", t.fee_payer);
+        println!("  signers            {}", t.signers.join(", "));
+        println!("  recent blockhash   {}", t.recent_blockhash);
+        println!("  message (base64)   {}", t.message_base64);
+        println!("  transaction (base64) {}", t.transaction_base64);
+        println!("  transaction (base58) {}", t.transaction_base58);
+    }
     if let Some(u) = &p.schema_uid {
         println!("schema uid {u}");
     }
@@ -288,8 +306,12 @@ async fn read_chain(
             endpoints: &endpoints,
             addresses,
             code_sha256: tensorseed_attest::sas::PROGRAM_CODE_SHA256,
+            strict_authority: args.strict_authority,
         })
         .await;
+    }
+    if args.strict_authority {
+        bail!("--strict-authority is for sas targets: an EAS contract has no upgrade authority");
     }
     if !args.target.starts_with("eas") {
         bail!(
