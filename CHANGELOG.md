@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 (2026-12-04)
 
 0.4.2 reads attestations straight from a node, checks a claim's model id
 against the endpoint's model list, lists Windows ARM64 installers in the
@@ -37,10 +37,9 @@ Robinhood Chain. The Solana attestation encoder is planned for 0.4.3.
   mismatch is exit 1. The report gains a `read` section.
 - `eas:robinhood-3p`: the Ethereum Attestation Service on Robinhood Chain
   (4663), **a third-party deployment** of the official EAS 1.4.0 contracts.
-  Every plan for it says so, and its two code hashes are pinned. The schema
-  is not registered there yet; `attest-serving --register-schema -t
-  eas:robinhood-3p` prints the registration. Use the bare `eas` target for
-  any other chain.
+  Every plan for it says so, and its two code hashes are pinned. The frozen
+  schema is registered there at the embedded UID (see On-chain registration
+  below). Use the bare `eas` target for any other chain.
 - `tensorseed check-claim --check-models` (and `--models-file <path>`,
   `--require-models`, `--api-key-env <VAR>`): compare the claim's
   `served_model_id` with the endpoint's model list in a separate `models`
@@ -71,6 +70,30 @@ Robinhood Chain. The Solana attestation encoder is planned for 0.4.3.
 
 - The Solana Attestation Service encoder (`sas:*`). The research and design
   are in `docs/plans/0.4.2.md` for 0.4.3.
+
+
+### On-chain registration
+
+The frozen Ethereum Attestation Service schema is registered on Robinhood
+Chain (4663) at UID
+`0x5759e29ba3c2f6edb2b12cdee3294be341e80d3a5c7d9f9cc840a6dddd11c98c`,
+with the zero resolver and `revocable = true`. This is the same UID as on
+Base. A read-only `getSchema` call returns that UID and the frozen schema
+string. The contracts are **a third-party deployment** of official EAS
+1.4.0. Registration transaction:
+[0x1db0be41dbc0d94c4b860430a7c32d557bbd72c25a276222145dc6e23ae23f8b](https://robinhoodchain.blockscout.com/tx/0x1db0be41dbc0d94c4b860430a7c32d557bbd72c25a276222145dc6e23ae23f8b),
+from the dedicated project wallet
+`0x0fa22c35c4dda5a0b14b641c972bfc20db0aa99b`.
+
+A sample attestation, made from the printed `attest-serving` plan for
+`eas:robinhood-3p`, is in transaction
+[0xfac55851aae3e7112c51e366269c79ac5c2abf73dcfc3f774a608152dd70f63c](https://robinhoodchain.blockscout.com/tx/0xfac55851aae3e7112c51e366269c79ac5c2abf73dcfc3f774a608152dd70f63c)
+(attestation UID
+`0xfd77d017038493e5b1c891f79d7107eca2a23292721a6a0079be3de5cc617d40`).
+`check-attestation --rpc` against two independent nodes returned pass.
+The same attestation was then revoked in transaction
+[0x443f8ee11088dd16a8f2db37f2b8325ddc17433ff0f5691074b7304146c4f423](https://robinhoodchain.blockscout.com/tx/0x443f8ee11088dd16a8f2db37f2b8325ddc17433ff0f5691074b7304146c4f423);
+`check-attestation --rpc` then failed as revoked.
 
 ## 0.4.1 (2026-12-03)
 

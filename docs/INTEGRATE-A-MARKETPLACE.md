@@ -6,7 +6,9 @@
 This guide is for the other side of
 [SELL-INFERENCE.md](SELL-INFERENCE.md): an inference marketplace, a
 router, or an API gateway that lists sellers and wants to check what they
-claim to serve. It covers what ships in Tensorseed 0.4.1.
+claim to serve. It covers what ships in Tensorseed 0.4.2.
+Features that landed in 0.4.2 are marked **0.4.2** (`check-attestation
+--rpc`, `eas:robinhood-3p`, and `check-claim --check-models`).
 Features that landed in 0.4.1 are marked **0.4.1** (on-chain
 attestations). Features that landed in 0.3.1 are marked **0.3.1**
 (`check-claim`, the calibrated `check-endpoint` set decision, claim expiry
@@ -41,12 +43,12 @@ Contents:
 10. [Security notes](#10-security-notes)
 11. [Integration checklist](#11-integration-checklist)
 12. [Reference: exit codes and limits](#12-reference-exit-codes-and-limits)
-13. [Planned (not in 0.4.1)](#13-planned-not-in-042)
+13. [Planned (not in 0.4.2)](#13-planned-not-in-042)
 14. [Appendix: writing an encoder](#appendix-writing-an-encoder)
 
 ## 1. What you can verify, and what you cannot
 
-| Question | Can you check it in 0.4.1? | How |
+| Question | Can you check it in 0.4.2? | How |
 |---|---|---|
 | Is this catalog revision really from the publisher I pinned, and is it the latest one anchored on chain? | Yes | Minisign signatures, the file catalog hash chain, and the Chia anchor ([section 3](#3-trust-catalogs)) |
 | Does the model, revision, and file a seller names exist, with these exact hashes, in a catalog I trust? | Yes | Match the claim's `manifest_sha256` and `files` to the signed manifest ([4.5](#45-match-the-claim-to-a-catalog-you-trust)) |
@@ -54,7 +56,7 @@ Contents:
 | Did this specific answer come from the holder of the claim's response key, unmodified? | Yes | Ed25519 signed responses ([section 5](#5-verify-signed-responses)) |
 | Does the live endpoint behave like those weights? | Statistically, on rare challenges | Logprob spot challenges with tolerances ([section 6](#6-run-logprob-spot-challenges)) |
 | Did the seller wallet make a public on-chain statement that matches this claim? | Optional | `check-attestation` against a saved copy, or read from a node you choose with `--rpc` ([4.9](#49-on-chain-attestations-041-optional), 0.4.1 and 0.4.2). It is a statement by the wallet, not proof of which weights are running |
-| Is every request served by those weights, all the time? | No | Nothing short of hardware attestation can show that, and Tensorseed 0.4.1 has none |
+| Is every request served by those weights, all the time? | No | Nothing short of hardware attestation can show that, and Tensorseed 0.4.2 has none |
 | Is the publisher of a catalog honest? | No | A catalog proves what *that* publisher signed. Trust in the files comes from the recorded Hugging Face commit and hashes, which anyone can re-check against the Hub |
 | Is a license safe for your use? | No | The commercial serving mark is derived from the license id only and is **not legal advice** |
 
@@ -1157,8 +1159,9 @@ network (the test network is where to try a plan first). `eas:robinhood-3p`
 contracts, not an EAS Foundation deployment and not run by Tensorseed. Its
 code was compared with the official source and is pinned by hash, every
 plan for it carries a warning that says so, and `check-attestation --rpc`
-fails if the code at the address is anything else. The schema is registered
-there once by whoever first needs it (`attest-serving --register-schema`).
+fails if the code at the address is anything else. The frozen schema is registered there at the embedded UID.
+`attest-serving --register-schema` prints the one-time registration for a
+deployment that does not have it yet.
 The bare `eas` target works for any deployment the seller has confirmed, and
 only with `--chain-id`, `--eas`, and `--schema-registry`; there is no
 default for any other chain, and it is the route for a test network that has
@@ -1686,7 +1689,7 @@ JavaScript package, pass `now` and `maxSkewSecs` the same way.
 ```toml
 [dependencies]
 anyhow = "1"
-tensorseed-app = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.1" }
+tensorseed-app = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.2" }
 ```
 
 ```rust
@@ -1754,7 +1757,7 @@ revocations:
 ```toml
 [dependencies]
 anyhow = "1"
-tensorseed-verify = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.1" }
+tensorseed-verify = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.2" }
 ```
 
 ```rust

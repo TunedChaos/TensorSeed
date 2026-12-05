@@ -96,6 +96,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.2" date="2026-12-04">
+      <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.2</url>
+      <description>
+        <p>Read attestations from a node, check a claim's model list, and list Windows ARM64 installers in the update feed:</p>
+        <ul>
+          <li>tensorseed check-attestation --rpc reads an attestation from a node you choose</li>
+          <li>eas:robinhood-3p is a labeled preset for a third-party deployment, with the schema registered at the embedded UID</li>
+          <li>tensorseed check-claim --check-models compares the claim's model id with the endpoint's list</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.1" date="2026-12-03">
       <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.1</url>
       <description>
