@@ -72,7 +72,7 @@ function Invoke-AppCommand([string]$SocketUrl, [string]$Command, [string]$ArgsJs
     return ($raw | ConvertFrom-Json)
 }
 
-function Wait-AppReady([int]$TimeoutSec = 180) {
+function Wait-AppReady([int]$TimeoutSec = 120) {
     $sock = Wait-Until -TimeoutSec $TimeoutSec -EverySec 3 -Condition {
         $s = Get-PageSocket
         if (-not $s) { return $null }
@@ -82,7 +82,10 @@ function Wait-AppReady([int]$TimeoutSec = 180) {
         } catch { }
         return $null
     }
-    if (-not $sock) { throw 'The app window did not come up on the debug port.' }
+    if (-not $sock) {
+        if (Get-Command Show-AppDiagnostics -ErrorAction SilentlyContinue) { Show-AppDiagnostics }
+        throw 'The app window did not come up on the debug port.'
+    }
     return $sock
 }
 

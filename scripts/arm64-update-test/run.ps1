@@ -182,6 +182,33 @@ function Stop-App {
     Get-Process -Name $ProcName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
+# What to look at when the app does not come up on the debug port.
+function Short([string]$s, [int]$n) { $s = ($s -replace '\s+', ' '); if ($s.Length -gt $n) { $s.Substring(0, $n) } else { $s } }
+
+function Show-AppDiagnostics {
+  try {
+    Write-Host "`n--- app diagnostics ---"
+    foreach ($n in $ProcName, 'msedgewebview2') {
+        $ps = @(Get-Process -Name $n -ErrorAction SilentlyContinue)
+        Write-Host ("{0}: {1} process(es)" -f $n, $ps.Count)
+    }
+    Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' OR Name = '$ProcName.exe'" -ErrorAction SilentlyContinue |
+        Select-Object -First 6 | ForEach-Object { Write-Host ("  pid {0}: {1}" -f $_.ProcessId, (Short ($_.CommandLine ?? '') 300)) }
+    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 9000 -and $_.LocalPort -le 9400 } |
+        ForEach-Object { Write-Host ("  listening {0}:{1} pid {2}" -f $_.LocalAddress, $_.LocalPort, $_.OwningProcess) }
+    foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') {
+        if (Test-Path $k) { Write-Host ("WebView2 runtime {0}: {1}" -f $k, (Get-ItemProperty $k).pv) }
+    }
+    $ud = Join-Path $env:LOCALAPPDATA 'dev.tensorseed.desktop'
+    Write-Host ("webview data folder exists: {0}" -f (Test-Path $ud))
+    Get-ChildItem -Path $ud -Recurse -Filter 'DevToolsActivePort' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("  {0}: {1}" -f $_.FullName, ((Get-Content $_.FullName) -join ' ')) }
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-15) } -MaxEvents 40 -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProviderName -match 'Application Error|\.NET|Windows Error Reporting|Application Hang|WebView|Edge' } | Select-Object -First 8 |
+        ForEach-Object { Write-Host ("  event {0} {1}: {2}" -f $_.Id, $_.ProviderName, (Short $_.Message 260)) }
+    Write-Host '--- end diagnostics ---'
+  } catch { Write-Host "diagnostics failed: $($_.Exception.Message)" }
+}
+
 # ---------------------------------------------------------------- results
 
 $script:Results = [System.Collections.Generic.List[object]]::new()
