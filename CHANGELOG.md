@@ -73,6 +73,13 @@ pnpm 12.
   program" in `docs/INTEGRATE-A-MARKETPLACE.md`.
 - SAS keeps no record of a closed attestation: a missing one means "not
   attested, or revoked", and both fail.
+- A remote (non-loopback) Chia RPC now requires `chia.ca_cert`. Without a
+  CA certificate, only a loopback RPC is accepted, so a catalog check
+  cannot talk to a remote node with server certificate checks turned off.
+- Control-plane request bodies are capped at 4 KiB.
+- CI workflows use least-privilege token permissions, and GitHub Actions
+  are pinned to commit SHAs. The Windows ARM64 job is required and no
+  longer continues on error.
 
 ### Fixed
 
