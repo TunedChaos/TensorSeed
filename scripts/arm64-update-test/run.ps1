@@ -173,9 +173,14 @@ function Get-InstallDirValue {
 # ---------------------------------------------------------------- driving the app
 
 function Start-App([string]$Exe) {
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$DebugPort"
+    # Start the process directly (no shell) with the variable set in its own
+    # environment, so WebView2 inside the app sees it.
+    $psi = [System.Diagnostics.ProcessStartInfo]::new($Exe)
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = Split-Path $Exe
+    $psi.Environment['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$DebugPort"
     Write-Host "Launching $Exe"
-    Start-Process -FilePath $Exe | Out-Null
+    [void][System.Diagnostics.Process]::Start($psi)
 }
 
 function Stop-App {
