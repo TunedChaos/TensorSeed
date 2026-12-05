@@ -10,11 +10,18 @@
 
 function Wait-Until([scriptblock]$Condition, [int]$TimeoutSec, [int]$EverySec = 2) {
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    $lastError = $null
     while ((Get-Date) -lt $deadline) {
-        $r = & $Condition
-        if ($r) { return $r }
+        try {
+            $r = & $Condition
+            if ($r) { return $r }
+            $lastError = $null
+        } catch {
+            $lastError = $_.Exception.Message
+        }
         Start-Sleep -Seconds $EverySec
     }
+    if ($lastError) { throw "Timed out after ${TimeoutSec}s. Last error: $lastError" }
     return $null
 }
 

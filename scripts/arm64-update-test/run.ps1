@@ -155,10 +155,30 @@ function Get-TsInstall {
         $exe = if ($loc) { Join-Path $loc $ExeName } else { $null }
         $machine = 'n/a'; $productVersion = 'n/a'
         if ($exe -and (Test-Path $exe)) {
-            $b = [System.IO.File]::ReadAllBytes($exe)
-            $pe = [BitConverter]::ToInt32($b, 0x3C)
-            $machine = '{0:X4}' -f [BitConverter]::ToUInt16($b, $pe + 4)   # AA64 = ARM64
-            $productVersion = (Get-Item $exe).VersionInfo.ProductVersion
+            # The in-place updater may still have this file open. Share the
+            # read, retry a locked file, and leave n/a if it stays locked so
+            # Wait-Until can poll again. Final checks still require AA64.
+            $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+            foreach ($attempt in 1..3) {
+                try {
+                    $fs = [System.IO.File]::Open($exe, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+                    try {
+                        $b = [byte[]]::new($fs.Length)
+                        $n = $fs.Read($b, 0, $b.Length)
+                        if ($n -ge 0x40) {
+                            $pe = [BitConverter]::ToInt32($b, 0x3C)
+                            if ($pe -ge 0x40 -and ($pe + 6) -le $n) {
+                                $machine = '{0:X4}' -f [BitConverter]::ToUInt16($b, $pe + 4)   # AA64 = ARM64
+                                $productVersion = (Get-Item $exe).VersionInfo.ProductVersion
+                            }
+                        }
+                    } finally { $fs.Dispose() }
+                    break
+                } catch [System.IO.IOException] {
+                    if ($attempt -eq 3) { break }
+                    Start-Sleep -Milliseconds 200
+                }
+            }
         }
         [pscustomobject]@{
             Hive = $hive; Name = $e.DisplayName; Version = ([string]$e.DisplayVersion -replace '^(\d+\.\d+\.\d+)\.0$', '$1')   # MSI reports a four part version
