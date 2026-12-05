@@ -72,7 +72,7 @@ function Invoke-AppCommand([string]$SocketUrl, [string]$Command, [string]$ArgsJs
     return ($raw | ConvertFrom-Json)
 }
 
-function Wait-AppReady([int]$TimeoutSec = 120) {
+function Wait-AppReady([int]$TimeoutSec = 90) {
     $sock = Wait-Until -TimeoutSec $TimeoutSec -EverySec 3 -Condition {
         $s = Get-PageSocket
         if (-not $s) { return $null }

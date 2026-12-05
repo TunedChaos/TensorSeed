@@ -192,9 +192,17 @@ function Show-AppDiagnostics {
         $ps = @(Get-Process -Name $n -ErrorAction SilentlyContinue)
         Write-Host ("{0}: {1} process(es)" -f $n, $ps.Count)
     }
-    Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' OR Name = '$ProcName.exe'" -ErrorAction SilentlyContinue |
-        Select-Object -First 6 | ForEach-Object { Write-Host ("  pid {0}: {1}" -f $_.ProcessId, (Short ($_.CommandLine ?? '') 300)) }
-    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -ge 9000 -and $_.LocalPort -le 9400 } |
+    $procs = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' OR Name = '$ProcName.exe'" -ErrorAction SilentlyContinue)
+    foreach ($pr in $procs) {
+        $cl = [string]$pr.CommandLine
+        if ($pr.Name -like "$ProcName*" -or $cl -match 'tensorseed|remote-debugging') {
+            Write-Host ("  pid {0} {1}: {2}" -f $pr.ProcessId, $pr.Name, (Short $cl 700))
+        }
+    }
+    Write-Host ("  webview processes total: {0}; with remote-debugging-port: {1}" -f @($procs | Where-Object { $_.Name -like 'msedgewebview2*' }).Count, @($procs | Where-Object { [string]$_.CommandLine -match 'remote-debugging-port' }).Count)
+    Write-Host ("  env in this shell: WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS={0}" -f $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS)
+    $appPids = @($procs | ForEach-Object { $_.ProcessId })
+    Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $appPids -contains $_.OwningProcess -or $_.LocalPort -eq $DebugPort } |
         ForEach-Object { Write-Host ("  listening {0}:{1} pid {2}" -f $_.LocalAddress, $_.LocalPort, $_.OwningProcess) }
     foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') {
         if (Test-Path $k) { Write-Host ("WebView2 runtime {0}: {1}" -f $k, (Get-ItemProperty $k).pv) }
