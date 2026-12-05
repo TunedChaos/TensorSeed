@@ -86,6 +86,10 @@ function Remove-Redirect {
     ipconfig /flushdns 2>&1 | Out-Null
 }
 
+function Remove-DebugPortPolicy {
+    Remove-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments' -Recurse -ErrorAction SilentlyContinue
+}
+
 function Enable-Redirect {
     Remove-Redirect
     $notAfter = (Get-Date).AddDays(2)
@@ -157,7 +161,7 @@ function Get-TsInstall {
             $productVersion = (Get-Item $exe).VersionInfo.ProductVersion
         }
         [pscustomobject]@{
-            Hive = $hive; Name = $e.DisplayName; Version = $e.DisplayVersion
+            Hive = $hive; Name = $e.DisplayName; Version = ([string]$e.DisplayVersion -replace '^(\d+\.\d+\.\d+)\.0$', '$1')   # MSI reports a four part version
             Folder = $loc; Exe = $exe; ExeMachine = $machine; ExeVersion = $productVersion
         }
     }
@@ -179,6 +183,12 @@ function Start-App([string]$Exe) {
     $psi.UseShellExecute = $false
     $psi.WorkingDirectory = Split-Path $Exe
     $psi.Environment['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = "--remote-debugging-port=$DebugPort"
+    # Tauri passes its own browser arguments to WebView2, which win over the
+    # environment variable, so also use the documented WebView2 policy key
+    # for additional browser arguments, scoped to this executable name.
+    $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+    New-Item -Path $key -Force | Out-Null
+    New-ItemProperty -Path $key -Name (Split-Path $Exe -Leaf) -Value "--remote-debugging-port=$DebugPort" -PropertyType String -Force | Out-Null
     Write-Host "Launching $Exe"
     [void][System.Diagnostics.Process]::Start($psi)
 }
@@ -277,6 +287,7 @@ if ($Cleanup) {
     Stop-FeedServer
     Stop-App
     Remove-Redirect
+    Remove-DebugPortPolicy
     Write-Host 'Redirect, certificates, binding, and server removed.'
     return
 }
