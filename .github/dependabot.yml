@@ -1,0 +1,46 @@
+# Weekly version updates. Security updates are handled separately by GitHub.
+version: 2
+updates:
+  # Keep SHA-pinned Actions and their trailing tag comments current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Group routine crate bumps. Major updates stay in their own pull requests.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      cargo-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # JS packages that have a committed lockfile. npm/verify and ui are omitted
+  # because they have no updatable dependencies of their own.
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /explorer
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /scripts/vectors
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
