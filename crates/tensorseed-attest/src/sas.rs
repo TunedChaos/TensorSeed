@@ -1002,6 +1002,7 @@ fn plan_base(c: &Cluster, opts: &EncodeOptions, action: PlanAction) -> Attestati
         value: None,
         calldata: None,
         instructions: None,
+        transaction: None,
         payload: None,
         schema_uid: None,
         decoded: Vec::new(),
@@ -1017,6 +1018,33 @@ fn field(n: &str, v: impl Into<String>) -> DecodedField {
         name: n.into(),
         value: v.into(),
     }
+}
+
+/// With a blockhash in the options, add the unsigned transaction to the
+/// plan: the fee payer is the claim wallet, and the signers come from the
+/// instructions.
+fn with_transaction(mut p: AttestationPlan, opts: &EncodeOptions) -> Result<AttestationPlan> {
+    let Some(bh) = opts.blockhash.as_deref() else {
+        return Ok(p);
+    };
+    let payer = p
+        .from
+        .as_deref()
+        .map(|f| f.strip_prefix("solana:").unwrap_or(f).to_string())
+        .ok_or_else(|| invalid("the plan has no wallet to pay the fee"))?;
+    let ixs = p
+        .instructions
+        .as_deref()
+        .ok_or_else(|| invalid("the plan has no instructions"))?;
+    let tx =
+        crate::solana_tx::build_unsigned(&payer, bh, ixs).map_err(|e| invalid(e.to_string()))?;
+    p.warnings.push("The blockhash is accepted for only about 60 to 90 seconds after the node issued it. Sign and send the transaction promptly; if it expires, fetch a new blockhash and run this command again. Tensorseed checks the blockhash's form only, not whether any node issued it.".into());
+    p.steps.push(format!(
+        "To sign without a wallet app, sign the message (transaction.message_base64) with the key of {} in a tool you trust. Every signer signs the same message, and each signature goes in its slot at the start of transaction_base64, in signer order. Then send it with sendTransaction. `solana decode-transaction` shows what the unsigned transaction does, to read before you sign.",
+        tx.fee_payer
+    ));
+    p.transaction = Some(tx);
+    Ok(p)
 }
 
 fn first_step(c: &Cluster) -> String {
@@ -1106,7 +1134,7 @@ impl AttestationEncoder for SasEncoder {
                 encode_address(&att)
             ),
         ];
-        Ok(p)
+        with_transaction(p, opts)
     }
 
     fn revoke_plan(&self, uid: &str, opts: &EncodeOptions) -> Result<AttestationPlan> {
@@ -1136,7 +1164,7 @@ impl AttestationEncoder for SasEncoder {
             SEND_STEP.into(),
             "To serve again, write a new claim and attest that; its address is new.".into(),
         ];
-        Ok(p)
+        with_transaction(p, opts)
     }
 
     fn registration_plan(&self, opts: &EncodeOptions) -> Result<AttestationPlan> {
@@ -1182,7 +1210,7 @@ impl AttestationEncoder for SasEncoder {
             SEND_STEP.into(),
             "Then attest each claim with attest-serving <claim.json> -t sas:<cluster>.".into(),
         ];
-        Ok(p)
+        with_transaction(p, opts)
     }
 
     fn check(&self, rec: &ServingRecord, onchain: &[u8], now_unix: i64) -> Result<Vec<Check>> {

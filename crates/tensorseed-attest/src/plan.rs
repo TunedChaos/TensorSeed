@@ -82,6 +82,32 @@ pub struct Instruction {
     pub data_base64: String,
 }
 
+/// An unsigned Solana transaction built from a plan's instructions and a
+/// recent blockhash the owner supplied (an additive field of
+/// `ts.attestation-plan/1`, present only with `--blockhash`). Every
+/// signature slot is zero: a wallet or tool signs it, and Tensorseed never
+/// does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnsignedTransaction {
+    /// The message version: `legacy`.
+    pub version: String,
+    /// The fee payer, which signs first (base58).
+    pub fee_payer: String,
+    /// The recent blockhash in the message (base58).
+    pub recent_blockhash: String,
+    /// Every account that must sign, in signature order (base58).
+    pub signers: Vec<String>,
+    /// The message alone, standard base64: the exact bytes each signer signs.
+    pub message_base64: String,
+    /// The unsigned transaction (signature count, zero signatures, message),
+    /// standard base64.
+    pub transaction_base64: String,
+    /// The same transaction as base58.
+    pub transaction_base58: String,
+    /// The transaction's size in bytes (a node accepts up to 1232).
+    pub bytes: usize,
+}
+
 /// One field of the data, decoded for a person to read before signing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecodedField {
@@ -128,6 +154,10 @@ pub struct AttestationPlan {
     /// otherwise). They may go in one transaction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<Vec<Instruction>>,
+    /// The unsigned transaction, for Solana encoders given a recent
+    /// blockhash (additive; absent otherwise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transaction: Option<UnsignedTransaction>,
     /// For encoders without call data: the payload to wrap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<serde_json::Value>,
@@ -170,6 +200,9 @@ pub struct EncodeOptions {
     /// For a Solana registration plan: the wallet that will own the
     /// credential (the seller's claim wallet).
     pub authority: Option<String>,
+    /// For a Solana plan: a recent blockhash (base58) the owner fetched.
+    /// With it the plan also carries an unsigned transaction.
+    pub blockhash: Option<String>,
 }
 
 /// One row of `attest-serving --list-targets`.

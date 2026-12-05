@@ -45,6 +45,7 @@ pub mod eas;
 pub mod json;
 mod plan;
 pub mod sas;
+pub mod solana_tx;
 
 pub use check::{
     ATTESTATION_CHECK_SCHEMA, AttestationReport, AttestationSummary, ChainRead, EndpointRead,
@@ -52,7 +53,7 @@ pub use check::{
 };
 pub use plan::{
     AccountMeta, AttestationPlan, ChainRef, ClusterRef, DecodedField, EncodeOptions, Instruction,
-    PLAN_SCHEMA, PlanAction, TargetInfo,
+    PLAN_SCHEMA, PlanAction, TargetInfo, UnsignedTransaction,
 };
 pub use tensorseed_verify::claim_check::Check;
 pub use tensorseed_verify::serving_record::{SERVING_RECORD_SCHEMA, ServingRecord};

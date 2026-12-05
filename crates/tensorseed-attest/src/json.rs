@@ -94,6 +94,7 @@ impl AttestationEncoder for JsonEncoder {
             value: None,
             calldata: None,
             instructions: None,
+            transaction: None,
             payload: Some(payload),
             schema_uid: None,
             decoded,

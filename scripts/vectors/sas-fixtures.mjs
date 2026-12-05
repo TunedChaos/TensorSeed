@@ -13,6 +13,11 @@
 // wallets whose seeds are published in sas-golden-inputs.json, and saves
 // the resulting accounts. Nothing is sent to any cluster.
 //
+// It also signs the unsigned transactions of sas-tx-vectors.json (what
+// `attest-serving --blockhash` prints) with the same throwaway keys and runs
+// them on the same code, and requires the accounts they leave to equal the
+// ones above.
+//
 // `--write` rewrites sas-fixtures.json; `--check` (the default) fails when
 // the committed file differs. `--program FILE` reads the program data
 // account bytes (or the bare code) from a file instead of a node.
@@ -24,6 +29,9 @@ import {
   createKeyPairSignerFromPrivateKeyBytes,
   createTransactionMessage,
   getAddressDecoder,
+  getTransactionDecoder,
+  getTransactionEncoder,
+  partiallySignTransaction,
   lamports,
   pipe,
   setTransactionMessageFeePayerSigner,
@@ -249,6 +257,55 @@ const copies = [];
     }),
   ]);
   copies.push({ name: `extra signer, other attested ${c2.name}`, case: c2.name, copy: copy(svm, g2) });
+}
+
+// 3. The unsigned transactions `attest-serving --blockhash` prints
+//    (sas-tx-vectors.json, written by the Rust tests): signed here with the
+//    throwaway wallets' keys, and run by the deployed code. The runtime
+//    must accept every one (the blockhash in them is a fixed label, so
+//    LiteSVM's blockhash check is off), and the accounts they leave must be
+//    byte for byte the ones step 1 saved from the planned instructions.
+{
+  const txv = read("sas-tx-vectors.json");
+  const svm = fresh();
+  svm.withBlockhashCheck(false);
+  const done = new Set();
+  const keyPair = async (w) => {
+    const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed(w.seed_label)]);
+    const privateKey = await crypto.subtle.importKey("pkcs8", der, { name: "Ed25519" }, true, ["sign"]);
+    const jwk = await crypto.subtle.exportKey("jwk", privateKey);
+    const publicKey = await crypto.subtle.importKey("jwk", { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: "Ed25519" }, true, ["verify"]);
+    return { privateKey, publicKey };
+  };
+  const pairs = {};
+  for (const w of inputs.wallets) pairs[w.address] = await keyPair(w);
+  const run = async (v) => {
+    const tx = getTransactionDecoder().decode(Buffer.from(v.transaction.transaction_base64, "base64"));
+    const signed = await partiallySignTransaction([pairs[v.wallet]], tx);
+    const bytes = getTransactionEncoder().encode(signed);
+    const r = svm.sendTransaction(getTransactionDecoder().decode(bytes));
+    if (r instanceof FailedTransactionMetadata) {
+      throw new Error(`the program refused ${v.name} ${v.action}: ${r.toString()}\n${r.meta().logs().join("\n")}`);
+    }
+  };
+  for (const v of txv.vectors) {
+    if (v.action === "register-schema") {
+      if (done.has(v.wallet)) continue;
+      svm.airdrop(v.wallet, lamports(10_000_000_000n));
+      done.add(v.wallet);
+      await run(v);
+    } else if (v.action === "attest") {
+      await run(v);
+      const want = copies.find((c) => c.name === `attested ${v.name}`);
+      if (JSON.stringify(copy(svm, byName[v.name])) !== JSON.stringify(want.copy)) {
+        throw new Error(`the accounts after the --blockhash transaction for ${v.name} differ from the planned instructions' accounts`);
+      }
+    } else {
+      await run(v);
+      if (copy(svm, byName[v.name]).attestation !== null) throw new Error(`${v.name} was not closed`);
+    }
+  }
+  console.log(`ran ${txv.vectors.length} --blockhash transactions on the deployed code`);
 }
 
 const out = {

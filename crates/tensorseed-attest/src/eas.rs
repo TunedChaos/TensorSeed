@@ -602,6 +602,7 @@ impl AttestationEncoder for EasEncoder {
             value: Some("0".into()),
             calldata: Some(hex_prefixed(&calldata)),
             instructions: None,
+            transaction: None,
             payload: None,
             schema_uid: Some(SCHEMA_UID.into()),
             decoded,
@@ -671,6 +672,7 @@ impl AttestationEncoder for EasEncoder {
             value: Some("0".into()),
             calldata: Some(hex_prefixed(&calldata)),
             instructions: None,
+            transaction: None,
             payload: None,
             schema_uid: Some(SCHEMA_UID.into()),
             decoded: vec![
@@ -728,6 +730,7 @@ impl AttestationEncoder for EasEncoder {
             value: Some("0".into()),
             calldata: Some(hex_prefixed(&calldata)),
             instructions: None,
+            transaction: None,
             payload: None,
             schema_uid: Some(SCHEMA_UID.into()),
             decoded: vec![
