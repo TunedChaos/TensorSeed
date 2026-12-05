@@ -19,7 +19,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tensorseed/ui": "link:../ui",
     "daisyui": "^5.8.0",
-    "svelte": "^5.57.3",
+    "svelte": "^5.60.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
