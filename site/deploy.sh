@@ -17,6 +17,11 @@
 #     Run the same checks and print what would be deployed, without
 #     building or uploading.
 #
+# Prerequisites, checked before anything is built or uploaded: pnpm,
+# python3, cargo, rustup with the wasm32-unknown-unknown target, and
+# wasm-bindgen-cli at exactly the wasm-bindgen version in Cargo.lock (the
+# explorer's bindings are generated with it).
+#
 # Required environment (not needed for --dry-run):
 #   CLOUDFLARE_API_TOKEN    Account Cloudflare Pages Edit, and Zone DNS Edit
 #                           for tensorseed.dev when attaching custom domains.
@@ -41,7 +46,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \?//'
+  sed -n '2,25p' "$0" | sed 's/^# \?//'
 }
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -76,6 +81,57 @@ done
 if [ "${FORCE_CATALOG}" -eq 1 ] && [ "${DEPLOY_CATALOG}" -eq 0 ]; then
   echo "error: --force-catalog requires --with-catalog. The default deploy skips the official catalog." >&2
   exit 2
+fi
+
+# wrangler's dependencies esbuild and workerd fetch their platform binaries
+# in install scripts, which pnpm 10 and later do not run unless allowed.
+# Allow exactly those two, and nothing else.
+WRANGLER=(pnpm dlx --allow-build=esbuild --allow-build=workerd wrangler)
+
+# The wasm-bindgen version in Cargo.lock. The CLI that generates the
+# explorer's bindings must be this exact version.
+locked_wasm_bindgen() {
+  awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' "${ROOT}/Cargo.lock"
+}
+
+# Check every tool the build needs before anything is built or uploaded, so
+# a missing tool cannot leave one site deployed and the next one not.
+check_prerequisites() {
+  local ok=1 want have tool
+  for tool in pnpm python3 cargo rustup; do
+    if ! command -v "${tool}" >/dev/null 2>&1; then
+      echo "error: ${tool} is not on PATH" >&2
+      ok=0
+    fi
+  done
+  if command -v rustup >/dev/null 2>&1 \
+    && ! rustup target list --installed | grep -qx 'wasm32-unknown-unknown'; then
+    echo "error: the wasm32-unknown-unknown Rust target is not installed. Run: rustup target add wasm32-unknown-unknown" >&2
+    ok=0
+  fi
+  want="$(locked_wasm_bindgen)"
+  if [ -z "${want}" ]; then
+    echo "error: no wasm-bindgen version found in Cargo.lock" >&2
+    ok=0
+  elif ! command -v wasm-bindgen >/dev/null 2>&1; then
+    echo "error: wasm-bindgen is not on PATH. The explorer needs wasm-bindgen-cli ${want}, the version in Cargo.lock. Install it with:" >&2
+    echo "  cargo install wasm-bindgen-cli --locked --version ${want}" >&2
+    ok=0
+  else
+    have="$(wasm-bindgen --version | awk '{print $2}')"
+    if [ "${have}" != "${want}" ]; then
+      echo "error: wasm-bindgen on PATH is ${have}, but Cargo.lock has ${want}; the bindings would not match. Install the right one with:" >&2
+      echo "  cargo install wasm-bindgen-cli --locked --version ${want}" >&2
+      ok=0
+    fi
+  fi
+  [ "${ok}" -eq 1 ]
+}
+
+echo "Checking build prerequisites"
+if ! check_prerequisites; then
+  echo "Nothing was built or deployed." >&2
+  exit 1
 fi
 
 # Compare the local signed catalog head to the live one. Prints LOCAL_* and
@@ -195,7 +251,7 @@ pages_deploy() {
     echo "dry-run: would deploy ${dir} to ${project}"
     return 0
   fi
-  pnpm dlx wrangler pages deploy "${dir}" --project-name "${project}" --branch main
+  "${WRANGLER[@]}" pages deploy "${dir}" --project-name "${project}" --branch main
 }
 
 if [ "${DRY_RUN}" -eq 1 ]; then
@@ -283,8 +339,8 @@ If Cloudflare does not create the DNS records, add proxied CNAMEs:
 
 Create the projects first, if they do not exist:
 
-  pnpm dlx wrangler pages project create tensorseed --production-branch main
-  pnpm dlx wrangler pages project create tensorseed-catalog --production-branch main
-  pnpm dlx wrangler pages project create tensorseed-explorer --production-branch main
+  pnpm dlx --allow-build=esbuild --allow-build=workerd wrangler pages project create tensorseed --production-branch main
+  pnpm dlx --allow-build=esbuild --allow-build=workerd wrangler pages project create tensorseed-catalog --production-branch main
+  pnpm dlx --allow-build=esbuild --allow-build=workerd wrangler pages project create tensorseed-explorer --production-branch main
 
 EOF

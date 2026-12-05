@@ -10,9 +10,17 @@ if ! command -v rustup >/dev/null || ! rustup target list --installed | grep -q 
   rustup target add wasm32-unknown-unknown
 fi
 
+# The CLI must be exactly the wasm-bindgen version in Cargo.lock.
+WANT="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' "${REPO}/Cargo.lock")"
 if ! command -v wasm-bindgen >/dev/null; then
-  echo "wasm-bindgen is not on PATH. Install wasm-bindgen-cli, for example:" >&2
-  echo "  cargo install wasm-bindgen-cli --locked --version 0.2.130" >&2
+  echo "wasm-bindgen is not on PATH. Install wasm-bindgen-cli ${WANT} (the version in Cargo.lock):" >&2
+  echo "  cargo install wasm-bindgen-cli --locked --version ${WANT}" >&2
+  exit 1
+fi
+HAVE="$(wasm-bindgen --version | awk '{print $2}')"
+if [ "${HAVE}" != "${WANT}" ]; then
+  echo "wasm-bindgen on PATH is ${HAVE}, but Cargo.lock has ${WANT}. Install the matching CLI:" >&2
+  echo "  cargo install wasm-bindgen-cli --locked --version ${WANT}" >&2
   exit 1
 fi
 
