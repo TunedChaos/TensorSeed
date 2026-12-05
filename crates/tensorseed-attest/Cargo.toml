@@ -1,6 +1,6 @@
 [package]
 name = "tensorseed-attest"
-description = "Attestation plans for Tensorseed serving claims: a neutral record, an encoder interface, and EAS and JSON encoders. Builds data for an external wallet; holds no key and sends nothing."
+description = "Attestation plans for Tensorseed serving claims: a neutral record, an encoder interface, and EAS, Solana Attestation Service, and JSON encoders. Builds data for an external wallet; holds no key and sends nothing."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,13 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+base64.workspace = true
+bs58.workspace = true
+curve25519-dalek.workspace = true
 hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sha3.workspace = true
 tensorseed-verify = { workspace = true, default-features = false }
 thiserror.workspace = true

@@ -3699,10 +3699,14 @@ dependencies = [
 name = "tensorseed-attest"
 version = "0.4.2"
 dependencies = [
+ "base64 0.23.1",
+ "bs58",
+ "curve25519-dalek",
  "ed25519-dalek",
  "hex",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sha3",
  "tensorseed-core",
  "tensorseed-verify",

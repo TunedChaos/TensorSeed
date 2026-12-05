@@ -1,0 +1,421 @@
+{
+  "note": "Computed by scripts/vectors/sas-golden.mjs from sas-golden-inputs.json with @solana/attestation and sas-lib, which agree on every byte. Do not edit by hand.",
+  "program_id": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+  "event_authority": "DzSpKpST2TSyrxokMXchFz3G2yn5WEGoxzpGEUDjCX4g",
+  "cases": [
+    {
+      "name": "solana-evergreen",
+      "wallet": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+      "credential": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+      "schema": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+      "attestation": "3EF4wBDSFBFFP6JvqqUx8X15ZgQCm8Gkc1CcundM1dbv",
+      "data": "200000000cba88e754c9317b6a97a059a770f956e20d875a79788c99567285b621b8e54d040000006d61696e080000006f72672f74696e792800000030303030303030303030303030303030303030303030303030303030303030303030303030303030080000006f72672f74696e791a00000068747470733a2f2f6c6c6d2e6578616d706c652e636f6d2f7631090000006c6c616d612d63707011000000676775663a74696e792d71342e6767756620000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22cb67af76a00000000",
+      "create_credential": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "000a00000074656e736f727365656401000000f0c7673d40e55d04a533bbcf184aa0b6556bf3321a2549e49604e6b4d9a41709"
+      },
+      "create_schema": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "011800000074656e736f72736565642e73657276696e672d636c61696d5700000054656e736f72736565642073657276696e6720636c61696d3a207468652074732e73657276696e672d7265636f72642f31206669656c6473206f6620612074732e7365727665642d776569676874732f3120636c61696d0a0000000d0c0c0c0c0c0c0c0d030a0000000b000000636c61696d53686132353607000000636174616c6f67040000007265706f080000007265766973696f6e0d0000007365727665644d6f64656c49640d0000007075626c69634261736555726c0700000072756e74696d650a000000656e747279706f696e740e000000726573706f6e73655075626b657909000000737461727465644174"
+      },
+      "create_attestation": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "3EF4wBDSFBFFP6JvqqUx8X15ZgQCm8Gkc1CcundM1dbv",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "060cba88e754c9317b6a97a059a770f956e20d875a79788c99567285b621b8e54ddc000000200000000cba88e754c9317b6a97a059a770f956e20d875a79788c99567285b621b8e54d040000006d61696e080000006f72672f74696e792800000030303030303030303030303030303030303030303030303030303030303030303030303030303030080000006f72672f74696e791a00000068747470733a2f2f6c6c6d2e6578616d706c652e636f6d2f7631090000006c6c616d612d63707011000000676775663a74696e792d71342e6767756620000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22cb67af76a000000000000000000000000"
+      },
+      "close_attestation": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "3EF4wBDSFBFFP6JvqqUx8X15ZgQCm8Gkc1CcundM1dbv",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "DzSpKpST2TSyrxokMXchFz3G2yn5WEGoxzpGEUDjCX4g",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "07"
+      }
+    },
+    {
+      "name": "solana-expiring",
+      "wallet": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+      "credential": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+      "schema": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+      "attestation": "6fQY89JFGCfJ6ASkRpNuRRgzQH1Mj4WKHYZu55omDuhh",
+      "data": "20000000eb5147995341b777147f17c5e2bb4dc078176cf46ee29332889081a8ff258358040000006d61696e080000006f72672f74696e792800000030303030303030303030303030303030303030303030303030303030303030303030303030303030080000006f72672f74696e791a00000068747470733a2f2f6c6c6d2e6578616d706c652e636f6d2f7631090000006c6c616d612d63707011000000676775663a74696e792d71342e6767756620000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22cb67af76a00000000",
+      "create_credential": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "000a00000074656e736f727365656401000000f0c7673d40e55d04a533bbcf184aa0b6556bf3321a2549e49604e6b4d9a41709"
+      },
+      "create_schema": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "011800000074656e736f72736565642e73657276696e672d636c61696d5700000054656e736f72736565642073657276696e6720636c61696d3a207468652074732e73657276696e672d7265636f72642f31206669656c6473206f6620612074732e7365727665642d776569676874732f3120636c61696d0a0000000d0c0c0c0c0c0c0c0d030a0000000b000000636c61696d53686132353607000000636174616c6f67040000007265706f080000007265766973696f6e0d0000007365727665644d6f64656c49640d0000007075626c69634261736555726c0700000072756e74696d650a000000656e747279706f696e740e000000726573706f6e73655075626b657909000000737461727465644174"
+      },
+      "create_attestation": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "6fQY89JFGCfJ6ASkRpNuRRgzQH1Mj4WKHYZu55omDuhh",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "06eb5147995341b777147f17c5e2bb4dc078176cf46ee29332889081a8ff258358dc00000020000000eb5147995341b777147f17c5e2bb4dc078176cf46ee29332889081a8ff258358040000006d61696e080000006f72672f74696e792800000030303030303030303030303030303030303030303030303030303030303030303030303030303030080000006f72672f74696e791a00000068747470733a2f2f6c6c6d2e6578616d706c652e636f6d2f7631090000006c6c616d612d63707011000000676775663a74696e792d71342e6767756620000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22cb67af76a00000000b6071f6b00000000"
+      },
+      "close_attestation": {
+        "accounts": [
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HCuCeGQsEpeRYGuUJCo7eKEeAssKiQXpJZm8LyC5PNPA",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "6fQY89JFGCfJ6ASkRpNuRRgzQH1Mj4WKHYZu55omDuhh",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "DzSpKpST2TSyrxokMXchFz3G2yn5WEGoxzpGEUDjCX4g",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "07"
+      }
+    },
+    {
+      "name": "solana-vllm-directory",
+      "wallet": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+      "credential": "HK7iLD8CCZMFGs9oNT5DdD2WEJNh7USEksAzfU66e1xr",
+      "schema": "3Z7VGDobVkFSM9xhfVJgRpphKtciXJoYsBPeU1wkF5T6",
+      "attestation": "98cGfLCZEKeXExFyPDk59h2LsYkksxhMZRTBYqvEQaTt",
+      "data": "2000000029743cd6e7a31e7ff3ae9e7295d988603fb6babf1f1caeb85d735fa3fc8c4ffa040000006d61696e080000006f72672f74696e7928000000303030303030303030303030303030303030303030303030303030303030303030303030303030300c0000006f72672f74696e792d6469721a00000068747470733a2f2f6c6c6d2e6578616d706c652e636f6d2f763104000000766c6c6d090000006469726563746f727920000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22cb67af76a00000000",
+      "create_credential": {
+        "accounts": [
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "HK7iLD8CCZMFGs9oNT5DdD2WEJNh7USEksAzfU66e1xr",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "000a00000074656e736f727365656401000000362515456600a1431f63b2bc19762ef0cd859c213db02076c733a4a1aad0c92b"
+      },
+      "create_schema": {
+        "accounts": [
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "HK7iLD8CCZMFGs9oNT5DdD2WEJNh7USEksAzfU66e1xr",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "3Z7VGDobVkFSM9xhfVJgRpphKtciXJoYsBPeU1wkF5T6",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "011800000074656e736f72736565642e73657276696e672d636c61696d5700000054656e736f72736565642073657276696e6720636c61696d3a207468652074732e73657276696e672d7265636f72642f31206669656c6473206f6620612074732e7365727665642d776569676874732f3120636c61696d0a0000000d0c0c0c0c0c0c0c0d030a0000000b000000636c61696d53686132353607000000636174616c6f67040000007265706f080000007265766973696f6e0d0000007365727665644d6f64656c49640d0000007075626c69634261736555726c0700000072756e74696d650a000000656e747279706f696e740e000000726573706f6e73655075626b657909000000737461727465644174"
+      },
+      "create_attestation": {
+        "accounts": [
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "HK7iLD8CCZMFGs9oNT5DdD2WEJNh7USEksAzfU66e1xr",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "3Z7VGDobVkFSM9xhfVJgRpphKtciXJoYsBPeU1wkF5T6",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "98cGfLCZEKeXExFyPDk59h2LsYkksxhMZRTBYqvEQaTt",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "0629743cd6e7a31e7ff3ae9e7295d988603fb6babf1f1caeb85d735fa3fc8c4ffad30000002000000029743cd6e7a31e7ff3ae9e7295d988603fb6babf1f1caeb85d735fa3fc8c4ffa040000006d61696e080000006f72672f74696e7928000000303030303030303030303030303030303030303030303030303030303030303030303030303030300c0000006f72672f74696e792d6469721a00000068747470733a2f2f6c6c6d2e6578616d706c652e636f6d2f763104000000766c6c6d090000006469726563746f727920000000ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22cb67af76a000000000000000000000000"
+      },
+      "close_attestation": {
+        "accounts": [
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": true
+          },
+          {
+            "address": "4eMp75cVsRErLHG98zY4DyKi9pscjMt4kdFDaFXQiFjQ",
+            "signer": true,
+            "writable": false
+          },
+          {
+            "address": "HK7iLD8CCZMFGs9oNT5DdD2WEJNh7USEksAzfU66e1xr",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "98cGfLCZEKeXExFyPDk59h2LsYkksxhMZRTBYqvEQaTt",
+            "signer": false,
+            "writable": true
+          },
+          {
+            "address": "DzSpKpST2TSyrxokMXchFz3G2yn5WEGoxzpGEUDjCX4g",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "11111111111111111111111111111111",
+            "signer": false,
+            "writable": false
+          },
+          {
+            "address": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "signer": false,
+            "writable": false
+          }
+        ],
+        "data": "07"
+      }
+    }
+  ]
+}

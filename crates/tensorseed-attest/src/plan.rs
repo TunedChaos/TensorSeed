@@ -41,6 +41,47 @@ pub struct ChainRef {
     pub name: String,
 }
 
+/// The Solana cluster a plan is for, named by its genesis hash so a wallet
+/// on the wrong cluster is caught (an additive field of
+/// `ts.attestation-plan/1`, present only for Solana targets).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterRef {
+    /// A short name, for example `mainnet`.
+    pub name: String,
+    /// The cluster's genesis hash (base58).
+    pub genesis_hash: String,
+}
+
+/// One account an [`Instruction`] uses, in order.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountMeta {
+    /// The account address (base58).
+    pub pubkey: String,
+    /// The transaction must carry this account's signature.
+    pub signer: bool,
+    /// The instruction writes to this account.
+    pub writable: bool,
+    /// What the account is, as the program names it.
+    pub name: String,
+}
+
+/// One instruction for a Solana wallet to put in a transaction. It is not
+/// a transaction: a transaction needs a recent blockhash, which needs the
+/// network, and a signature, which needs the wallet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Instruction {
+    /// The instruction's name in the program.
+    pub name: String,
+    /// The program it calls (base58).
+    pub program_id: String,
+    /// Its accounts, in order.
+    pub accounts: Vec<AccountMeta>,
+    /// The instruction data as lowercase hex.
+    pub data_hex: String,
+    /// The same bytes as standard base64.
+    pub data_base64: String,
+}
+
 /// One field of the data, decoded for a person to read before signing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecodedField {
@@ -65,6 +106,9 @@ pub struct AttestationPlan {
     /// The chain, for chain encoders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain: Option<ChainRef>,
+    /// The Solana cluster, for Solana encoders (additive; absent otherwise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<ClusterRef>,
     /// The contract (or program) the wallet calls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
@@ -80,6 +124,10 @@ pub struct AttestationPlan {
     /// The exact call data as `0x` hex.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calldata: Option<String>,
+    /// The instructions, in order, for Solana encoders (additive; absent
+    /// otherwise). They may go in one transaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<Vec<Instruction>>,
     /// For encoders without call data: the payload to wrap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<serde_json::Value>,
@@ -104,7 +152,8 @@ pub struct AttestationPlan {
 /// can name a key or switch anything on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EncodeOptions {
-    /// The network part of the target (`base`, `base-sepolia`); `None` for
+    /// The network part of the target (`base`, `base-sepolia`, `mainnet`
+    /// for `sas:mainnet`); `None` for
     /// the bare `eas` target, which needs the three options below.
     pub network: Option<String>,
     /// Chain id, for the bare `eas` target only.
@@ -118,6 +167,9 @@ pub struct EncodeOptions {
     /// For a revoke plan: the wallet that attested (the claim's
     /// `seller_wallet`), named in the plan as the sender.
     pub attester: Option<String>,
+    /// For a Solana registration plan: the wallet that will own the
+    /// credential (the seller's claim wallet).
+    pub authority: Option<String>,
 }
 
 /// One row of `attest-serving --list-targets`.

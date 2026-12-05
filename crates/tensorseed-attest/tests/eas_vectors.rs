@@ -733,10 +733,14 @@ fn targets_are_listed_and_unknown_ones_refused() {
             "eas:base-sepolia",
             "eas:robinhood-3p",
             "eas",
+            "sas:mainnet",
+            "sas:devnet",
             "json"
         ]
     );
     assert!(encoder_for("eas:mars").is_err());
+    assert!(encoder_for("sas").is_err());
+    assert!(encoder_for("sas:testnet").is_err());
     assert!(encoder_for("solana").is_err());
     assert!(encoder_for("json:x").is_err());
 }

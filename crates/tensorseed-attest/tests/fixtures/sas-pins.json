@@ -1,0 +1,19 @@
+{
+  "note": "The Solana Attestation Service deployment Tensorseed was tested against. Kept equal to crates/tensorseed-attest/src/sas.rs by tests/sas_vectors.rs and re-read from the clusters by scripts/vectors/check-pins.mjs. program_code_sha256 is the SHA-256 of the program data account after its 45-byte header (the deployed code, zero padded).",
+  "program_id": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+  "loader": "BPFLoaderUpgradeab1e11111111111111111111111",
+  "program_data": "HqaxR5hg8yYyuM5QPiWMhSAvXGWwfDBbvthvYpqMQ73v",
+  "program_code_sha256": "afacc7215d6ab6759bcf5edb958a1ad1d9de7559d53ac807c6aa4775a1a5a357",
+  "clusters": {
+    "mainnet": {
+      "genesis_hash": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+      "public_rpc": "https://api.mainnet-beta.solana.com",
+      "upgrade_authority": "8b9gfG1UTVxaANPdrC19jnmd5XFeHFYei96eEjjFfiDP"
+    },
+    "devnet": {
+      "genesis_hash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+      "public_rpc": "https://api.devnet.solana.com",
+      "upgrade_authority": "FC2HWzdiw8U5mLu9trXWPDknuhwaVnaeCQu6pQySVSt3"
+    }
+  }
+}

@@ -68,6 +68,9 @@ async-trait = "0.1"
 base64 = "0.23"
 blake2 = "0.10"
 ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "zeroize"] }
+# The off-curve test for Solana program addresses (sas encoder). Already in
+# the tree through ed25519-dalek; no default features.
+curve25519-dalek = { version = "5", default-features = false }
 # EIP-191 signature recovery for seller wallet claims (verify only; no wallet keys).
 k256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 sha3 = { version = "0.10", default-features = false }

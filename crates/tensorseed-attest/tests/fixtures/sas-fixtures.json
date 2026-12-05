@@ -1,0 +1,265 @@
+{
+  "note": "Accounts written by the deployed Solana Attestation Service code (pinned by program_code_sha256) run locally in LiteSVM by scripts/vectors/sas-fixtures.mjs, from throwaway test wallets. Nothing here was sent to a cluster. Do not edit by hand.",
+  "program_code_sha256": "afacc7215d6ab6759bcf5edb958a1ad1d9de7559d53ac807c6aa4775a1a5a357",
+  "now": 1796299200,
+  "copies": [
+    {
+      "name": "attested solana-evergreen",
+      "case": "solana-evergreen",
+      "copy": {
+        "credential": {
+          "pubkey": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+          "account": {
+            "lamports": 1071880,
+            "data": [
+              "APDHZz1A5V0EpTO7zxhKoLZVa/MyGiVJ5JYE5rTZpBcJCgAAAHRlbnNvcnNlZWQBAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwk=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 83
+          }
+        },
+        "schema": {
+          "pubkey": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+          "account": {
+            "lamports": 2214880,
+            "data": [
+              "AenXkzjAQI6MsvfG189OP9T+xiTnShHskQJShX1bc+maGAAAAHRlbnNvcnNlZWQuc2VydmluZy1jbGFpbVcAAABUZW5zb3JzZWVkIHNlcnZpbmcgY2xhaW06IHRoZSB0cy5zZXJ2aW5nLXJlY29yZC8xIGZpZWxkcyBvZiBhIHRzLnNlcnZlZC13ZWlnaHRzLzEgY2xhaW0KAAAADQwMDAwMDAwNA4gAAAALAAAAY2xhaW1TaGEyNTYHAAAAY2F0YWxvZwQAAAByZXBvCAAAAHJldmlzaW9uDQAAAHNlcnZlZE1vZGVsSWQNAAAAcHVibGljQmFzZVVybAcAAABydW50aW1lCgAAAGVudHJ5cG9pbnQOAAAAcmVzcG9uc2VQdWJrZXkJAAAAc3RhcnRlZEF0AAE=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 308
+          }
+        },
+        "attestation": {
+          "pubkey": "3EF4wBDSFBFFP6JvqqUx8X15ZgQCm8Gkc1CcundM1dbv",
+          "account": {
+            "lamports": 2646680,
+            "data": [
+              "Agy6iOdUyTF7apegWadw+VbiDYdaeXiMmVZyhbYhuOVN6deTOMBAjoyy98bXz04/1P7GJOdKEeyRAlKFfVtz6ZrEobTOfLwUc63cP8TYQhHTodaUGR/V8T3QtWHInm9FONwAAAAgAAAADLqI51TJMXtql6BZp3D5VuINh1p5eIyZVnKFtiG45U0EAAAAbWFpbggAAABvcmcvdGlueSgAAAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwCAAAAG9yZy90aW55GgAAAGh0dHBzOi8vbGxtLmV4YW1wbGUuY29tL3YxCQAAAGxsYW1hLWNwcBEAAABnZ3VmOnRpbnktcTQuZ2d1ZiAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLLZ692oAAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 393
+          }
+        }
+      }
+    },
+    {
+      "name": "attested solana-expiring",
+      "case": "solana-expiring",
+      "copy": {
+        "credential": {
+          "pubkey": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+          "account": {
+            "lamports": 1071880,
+            "data": [
+              "APDHZz1A5V0EpTO7zxhKoLZVa/MyGiVJ5JYE5rTZpBcJCgAAAHRlbnNvcnNlZWQBAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwk=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 83
+          }
+        },
+        "schema": {
+          "pubkey": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+          "account": {
+            "lamports": 2214880,
+            "data": [
+              "AenXkzjAQI6MsvfG189OP9T+xiTnShHskQJShX1bc+maGAAAAHRlbnNvcnNlZWQuc2VydmluZy1jbGFpbVcAAABUZW5zb3JzZWVkIHNlcnZpbmcgY2xhaW06IHRoZSB0cy5zZXJ2aW5nLXJlY29yZC8xIGZpZWxkcyBvZiBhIHRzLnNlcnZlZC13ZWlnaHRzLzEgY2xhaW0KAAAADQwMDAwMDAwNA4gAAAALAAAAY2xhaW1TaGEyNTYHAAAAY2F0YWxvZwQAAAByZXBvCAAAAHJldmlzaW9uDQAAAHNlcnZlZE1vZGVsSWQNAAAAcHVibGljQmFzZVVybAcAAABydW50aW1lCgAAAGVudHJ5cG9pbnQOAAAAcmVzcG9uc2VQdWJrZXkJAAAAc3RhcnRlZEF0AAE=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 308
+          }
+        },
+        "attestation": {
+          "pubkey": "6fQY89JFGCfJ6ASkRpNuRRgzQH1Mj4WKHYZu55omDuhh",
+          "account": {
+            "lamports": 2646680,
+            "data": [
+              "AutRR5lTQbd3FH8XxeK7TcB4F2z0buKTMoiQgaj/JYNY6deTOMBAjoyy98bXz04/1P7GJOdKEeyRAlKFfVtz6ZrEobTOfLwUc63cP8TYQhHTodaUGR/V8T3QtWHInm9FONwAAAAgAAAA61FHmVNBt3cUfxfF4rtNwHgXbPRu4pMyiJCBqP8lg1gEAAAAbWFpbggAAABvcmcvdGlueSgAAAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwCAAAAG9yZy90aW55GgAAAGh0dHBzOi8vbGxtLmV4YW1wbGUuY29tL3YxCQAAAGxsYW1hLWNwcBEAAABnZ3VmOnRpbnktcTQuZ2d1ZiAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLLZ692oAAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwm2Bx9rAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 393
+          }
+        }
+      }
+    },
+    {
+      "name": "attested solana-vllm-directory",
+      "case": "solana-vllm-directory",
+      "copy": {
+        "credential": {
+          "pubkey": "HK7iLD8CCZMFGs9oNT5DdD2WEJNh7USEksAzfU66e1xr",
+          "account": {
+            "lamports": 1071880,
+            "data": [
+              "ADYlFUVmAKFDH2OyvBl2LvDNhZwhPbAgdsczpKGq0MkrCgAAAHRlbnNvcnNlZWQBAAAANiUVRWYAoUMfY7K8GXYu8M2FnCE9sCB2xzOkoarQySs=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 83
+          }
+        },
+        "schema": {
+          "pubkey": "3Z7VGDobVkFSM9xhfVJgRpphKtciXJoYsBPeU1wkF5T6",
+          "account": {
+            "lamports": 2214880,
+            "data": [
+              "AfJfCQzvN525g5jUjNVEaVQ6bOeo2OUzwqHWUWluewyfGAAAAHRlbnNvcnNlZWQuc2VydmluZy1jbGFpbVcAAABUZW5zb3JzZWVkIHNlcnZpbmcgY2xhaW06IHRoZSB0cy5zZXJ2aW5nLXJlY29yZC8xIGZpZWxkcyBvZiBhIHRzLnNlcnZlZC13ZWlnaHRzLzEgY2xhaW0KAAAADQwMDAwMDAwNA4gAAAALAAAAY2xhaW1TaGEyNTYHAAAAY2F0YWxvZwQAAAByZXBvCAAAAHJldmlzaW9uDQAAAHNlcnZlZE1vZGVsSWQNAAAAcHVibGljQmFzZVVybAcAAABydW50aW1lCgAAAGVudHJ5cG9pbnQOAAAAcmVzcG9uc2VQdWJrZXkJAAAAc3RhcnRlZEF0AAE=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 308
+          }
+        },
+        "attestation": {
+          "pubkey": "98cGfLCZEKeXExFyPDk59h2LsYkksxhMZRTBYqvEQaTt",
+          "account": {
+            "lamports": 2600960,
+            "data": [
+              "Ail0PNbnox5/866ecpXZiGA/trq/HxyuuF1zX6P8jE/68l8JDO83nbmDmNSM1URpVDps56jY5TPCodZRaW57DJ8l8UuBCEOlcDHaaG7Y1MVB8xEMpRVeyGgGwipTpHYumdMAAAAgAAAAKXQ81uejHn/zrp5yldmIYD+2ur8fHK64XXNfo/yMT/oEAAAAbWFpbggAAABvcmcvdGlueSgAAAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwDAAAAG9yZy90aW55LWRpchoAAABodHRwczovL2xsbS5leGFtcGxlLmNvbS92MQQAAAB2bGxtCQAAAGRpcmVjdG9yeSAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLLZ692oAAAAANiUVRWYAoUMfY7K8GXYu8M2FnCE9sCB2xzOkoarQySsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 384
+          }
+        }
+      }
+    },
+    {
+      "name": "closed solana-evergreen",
+      "case": "solana-evergreen",
+      "copy": {
+        "credential": {
+          "pubkey": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+          "account": {
+            "lamports": 1071880,
+            "data": [
+              "APDHZz1A5V0EpTO7zxhKoLZVa/MyGiVJ5JYE5rTZpBcJCgAAAHRlbnNvcnNlZWQBAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwk=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 83
+          }
+        },
+        "schema": {
+          "pubkey": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+          "account": {
+            "lamports": 2214880,
+            "data": [
+              "AenXkzjAQI6MsvfG189OP9T+xiTnShHskQJShX1bc+maGAAAAHRlbnNvcnNlZWQuc2VydmluZy1jbGFpbVcAAABUZW5zb3JzZWVkIHNlcnZpbmcgY2xhaW06IHRoZSB0cy5zZXJ2aW5nLXJlY29yZC8xIGZpZWxkcyBvZiBhIHRzLnNlcnZlZC13ZWlnaHRzLzEgY2xhaW0KAAAADQwMDAwMDAwNA4gAAAALAAAAY2xhaW1TaGEyNTYHAAAAY2F0YWxvZwQAAAByZXBvCAAAAHJldmlzaW9uDQAAAHNlcnZlZE1vZGVsSWQNAAAAcHVibGljQmFzZVVybAcAAABydW50aW1lCgAAAGVudHJ5cG9pbnQOAAAAcmVzcG9uc2VQdWJrZXkJAAAAc3RhcnRlZEF0AAE=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 308
+          }
+        },
+        "attestation": null
+      }
+    },
+    {
+      "name": "extra signer, wallet attested solana-evergreen",
+      "case": "solana-evergreen",
+      "copy": {
+        "credential": {
+          "pubkey": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+          "account": {
+            "lamports": 1234440,
+            "data": [
+              "APDHZz1A5V0EpTO7zxhKoLZVa/MyGiVJ5JYE5rTZpBcJCgAAAHRlbnNvcnNlZWQCAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwneFtIun3sZZHmJd5ORVwnWycUHmYr+fDKousDgGZur6Q==",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 115
+          }
+        },
+        "schema": {
+          "pubkey": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+          "account": {
+            "lamports": 2214880,
+            "data": [
+              "AenXkzjAQI6MsvfG189OP9T+xiTnShHskQJShX1bc+maGAAAAHRlbnNvcnNlZWQuc2VydmluZy1jbGFpbVcAAABUZW5zb3JzZWVkIHNlcnZpbmcgY2xhaW06IHRoZSB0cy5zZXJ2aW5nLXJlY29yZC8xIGZpZWxkcyBvZiBhIHRzLnNlcnZlZC13ZWlnaHRzLzEgY2xhaW0KAAAADQwMDAwMDAwNA4gAAAALAAAAY2xhaW1TaGEyNTYHAAAAY2F0YWxvZwQAAAByZXBvCAAAAHJldmlzaW9uDQAAAHNlcnZlZE1vZGVsSWQNAAAAcHVibGljQmFzZVVybAcAAABydW50aW1lCgAAAGVudHJ5cG9pbnQOAAAAcmVzcG9uc2VQdWJrZXkJAAAAc3RhcnRlZEF0AAE=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 308
+          }
+        },
+        "attestation": {
+          "pubkey": "3EF4wBDSFBFFP6JvqqUx8X15ZgQCm8Gkc1CcundM1dbv",
+          "account": {
+            "lamports": 2646680,
+            "data": [
+              "Agy6iOdUyTF7apegWadw+VbiDYdaeXiMmVZyhbYhuOVN6deTOMBAjoyy98bXz04/1P7GJOdKEeyRAlKFfVtz6ZrEobTOfLwUc63cP8TYQhHTodaUGR/V8T3QtWHInm9FONwAAAAgAAAADLqI51TJMXtql6BZp3D5VuINh1p5eIyZVnKFtiG45U0EAAAAbWFpbggAAABvcmcvdGlueSgAAAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwCAAAAG9yZy90aW55GgAAAGh0dHBzOi8vbGxtLmV4YW1wbGUuY29tL3YxCQAAAGxsYW1hLWNwcBEAAABnZ3VmOnRpbnktcTQuZ2d1ZiAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLLZ692oAAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 393
+          }
+        }
+      }
+    },
+    {
+      "name": "extra signer, other attested solana-expiring",
+      "case": "solana-expiring",
+      "copy": {
+        "credential": {
+          "pubkey": "GjpefAZXrXAj7cicLDib649UL53gghoFaMkbcJxcyjf7",
+          "account": {
+            "lamports": 1234440,
+            "data": [
+              "APDHZz1A5V0EpTO7zxhKoLZVa/MyGiVJ5JYE5rTZpBcJCgAAAHRlbnNvcnNlZWQCAAAA8MdnPUDlXQSlM7vPGEqgtlVr8zIaJUnklgTmtNmkFwneFtIun3sZZHmJd5ORVwnWycUHmYr+fDKousDgGZur6Q==",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 115
+          }
+        },
+        "schema": {
+          "pubkey": "EEZvWfXELPnNohNHwqqjFuny9tFTmSNGcnUrqgDWRYPH",
+          "account": {
+            "lamports": 2214880,
+            "data": [
+              "AenXkzjAQI6MsvfG189OP9T+xiTnShHskQJShX1bc+maGAAAAHRlbnNvcnNlZWQuc2VydmluZy1jbGFpbVcAAABUZW5zb3JzZWVkIHNlcnZpbmcgY2xhaW06IHRoZSB0cy5zZXJ2aW5nLXJlY29yZC8xIGZpZWxkcyBvZiBhIHRzLnNlcnZlZC13ZWlnaHRzLzEgY2xhaW0KAAAADQwMDAwMDAwNA4gAAAALAAAAY2xhaW1TaGEyNTYHAAAAY2F0YWxvZwQAAAByZXBvCAAAAHJldmlzaW9uDQAAAHNlcnZlZE1vZGVsSWQNAAAAcHVibGljQmFzZVVybAcAAABydW50aW1lCgAAAGVudHJ5cG9pbnQOAAAAcmVzcG9uc2VQdWJrZXkJAAAAc3RhcnRlZEF0AAE=",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 308
+          }
+        },
+        "attestation": {
+          "pubkey": "6fQY89JFGCfJ6ASkRpNuRRgzQH1Mj4WKHYZu55omDuhh",
+          "account": {
+            "lamports": 2646680,
+            "data": [
+              "AutRR5lTQbd3FH8XxeK7TcB4F2z0buKTMoiQgaj/JYNY6deTOMBAjoyy98bXz04/1P7GJOdKEeyRAlKFfVtz6ZrEobTOfLwUc63cP8TYQhHTodaUGR/V8T3QtWHInm9FONwAAAAgAAAA61FHmVNBt3cUfxfF4rtNwHgXbPRu4pMyiJCBqP8lg1gEAAAAbWFpbggAAABvcmcvdGlueSgAAAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwCAAAAG9yZy90aW55GgAAAGh0dHBzOi8vbGxtLmV4YW1wbGUuY29tL3YxCQAAAGxsYW1hLWNwcBEAAABnZ3VmOnRpbnktcTQuZ2d1ZiAAAADqSmxj4pxSCr71UHsTLsX5lUd2rr6+e5JCHuppFEbSLLZ692oAAAAA3hbSLp97GWR5iXeTkVcJ1snFB5mK/nwyqLrA4Bmbq+m2Bx9rAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "base64"
+            ],
+            "owner": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+            "executable": false,
+            "space": 393
+          }
+        }
+      }
+    }
+  ]
+}

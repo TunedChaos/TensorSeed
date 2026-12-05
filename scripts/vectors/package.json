@@ -7,13 +7,19 @@
   "type": "module",
   "scripts": {
     "eas-schema-uid": "node eas-schema-uid.mjs",
-    "check": "node eas-schema-uid.mjs --check && node eas-golden.mjs",
+    "check": "node eas-schema-uid.mjs --check && node eas-golden.mjs && node sas-golden.mjs",
     "eas-golden": "node eas-golden.mjs",
+    "sas-golden": "node sas-golden.mjs",
+    "sas-fixtures": "node sas-fixtures.mjs",
     "check-pins": "node check-pins.mjs"
   },
   "devDependencies": {
     "@ethereum-attestation-service/eas-sdk": "2.10.0",
+    "@solana/attestation": "2.1.0",
+    "@solana/kit": "8.6.0",
     "ethers": "6.17.0",
+    "litesvm": "1.6.3",
+    "sas-lib": "1.0.10",
     "viem": "2.58.8"
   },
   "engines": {

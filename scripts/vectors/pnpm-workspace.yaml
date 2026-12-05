@@ -1,0 +1,6 @@
+# Development-only vector tools. No dependency may run an install script:
+# keccak and secp256k1 (pulled in by the EAS SDK's test tooling) have pure
+# JavaScript fallbacks, and nothing here needs their native builds.
+allowBuilds:
+  keccak: false
+  secp256k1: false

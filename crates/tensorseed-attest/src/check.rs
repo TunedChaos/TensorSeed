@@ -50,8 +50,16 @@ pub struct EndpointRead {
 /// additive part of `ts.attestation-check/1`; absent for a saved copy).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChainRead {
-    /// The chain id every node reported.
+    /// The chain id every node reported (EVM). Absent for Solana, which
+    /// names its cluster by genesis hash instead.
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub chain_id: u64,
+    /// The Solana cluster (`mainnet` or `devnet`), for a `sas` target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cluster: Option<String>,
+    /// The genesis hash every node reported, for a `sas` target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genesis_hash: Option<String>,
     /// The contract that was read.
     pub contract: String,
     /// The block tag asked for (`finalized`, `safe`, or `latest`).
@@ -62,6 +70,11 @@ pub struct ChainRead {
     /// Every node that answered, with the block its tag named. State
     /// (revocation, expiry) is read at the latest block.
     pub endpoints: Vec<EndpointRead>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+const fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// `ts.attestation-check/1`.

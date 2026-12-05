@@ -28,8 +28,10 @@
 //!
 //! - [`eas`]: the Ethereum Attestation Service. The first fully specified
 //!   target, with the frozen schema and its UID embedded.
+//! - [`sas`]: the Solana Attestation Service, with per-seller credential
+//!   and schema accounts and addresses derived from the claim (0.4.3).
 //! - [`json`]: a stable, hashed payload for chains and services where the
-//!   sender wraps the data with their own tooling. The only non-EVM path.
+//!   sender wraps the data with their own tooling.
 //!
 //! To add an encoder, implement [`AttestationEncoder`], add one line to
 //! [`targets`], and ship test vectors for it. See
@@ -42,13 +44,15 @@ pub mod check;
 pub mod eas;
 pub mod json;
 mod plan;
+pub mod sas;
 
 pub use check::{
     ATTESTATION_CHECK_SCHEMA, AttestationReport, AttestationSummary, ChainRead, EndpointRead,
     Verdict, check_attestation, gate_claim,
 };
 pub use plan::{
-    AttestationPlan, ChainRef, DecodedField, EncodeOptions, PLAN_SCHEMA, PlanAction, TargetInfo,
+    AccountMeta, AttestationPlan, ChainRef, ClusterRef, DecodedField, EncodeOptions, Instruction,
+    PLAN_SCHEMA, PlanAction, TargetInfo,
 };
 pub use tensorseed_verify::claim_check::Check;
 pub use tensorseed_verify::serving_record::{SERVING_RECORD_SCHEMA, ServingRecord};
@@ -142,12 +146,14 @@ pub trait AttestationEncoder {
 #[must_use]
 pub fn targets() -> Vec<TargetInfo> {
     let mut out = eas::list_targets();
+    out.extend(sas::list_targets());
     out.extend(json::list_targets());
     out
 }
 
 /// The encoder for a target string (`eas:base`, `eas:base-sepolia`, `eas`,
-/// or `json`), and the network part left over for [`EncodeOptions`].
+/// `sas:mainnet`, `sas:devnet`, or `json`), and the network part left over
+/// for [`EncodeOptions`].
 ///
 /// # Errors
 ///
@@ -179,6 +185,23 @@ pub fn encoder_for(target: &str) -> Result<(Box<dyn AttestationEncoder>, EncodeO
                 Box::new(enc),
                 EncodeOptions {
                     network: net.map(Into::into),
+                    target: target.into(),
+                    ..EncodeOptions::default()
+                },
+            ))
+        }
+        "sas" => {
+            let Some(n) = net else {
+                return Err(invalid(format!(
+                    "there is no bare sas target (the program id is built in); known targets: {}",
+                    known()
+                )));
+            };
+            sas::cluster(n)?;
+            Ok((
+                Box::new(sas::SasEncoder),
+                EncodeOptions {
+                    network: Some(n.into()),
                     target: target.into(),
                     ..EncodeOptions::default()
                 },
