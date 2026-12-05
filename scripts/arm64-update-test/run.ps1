@@ -222,6 +222,30 @@ function Show-AppDiagnostics {
   } catch { Write-Host "diagnostics failed: $($_.Exception.Message)" }
 }
 
+# What to look at when an installer reports success but no install shows up.
+function Show-InstallDiagnostics([string]$MsiLog) {
+  try {
+    Write-Host "`n--- install diagnostics ---"
+    $roots = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+    foreach ($r in $roots) {
+        Get-ChildItem $r -ErrorAction SilentlyContinue | ForEach-Object {
+            $p = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+            $dn = if ($p.PSObject.Properties['DisplayName']) { [string]$p.DisplayName } else { '' }
+            if ($dn -match 'ensor|Tuned') { Write-Host ("  {0}: '{1}' {2}" -f $_.Name, $dn, $p.DisplayVersion) }
+        }
+    }
+    foreach ($d in "$env:ProgramFiles\Tensorseed Desktop", "$env:LOCALAPPDATA\Tensorseed Desktop", "${env:ProgramFiles(x86)}\Tensorseed Desktop") {
+        Write-Host ("  folder {0}: {1}" -f $d, (Test-Path $d))
+    }
+    if ($MsiLog -and (Test-Path $MsiLog)) {
+        Write-Host "  msi log (selected lines):"
+        Select-String -Path $MsiLog -Pattern 'Return value 3|Product: |Installation (success|failed|operation)|Installing product|ALLUSERS|MSIINSTALLPERUSER|APPLICATIONFOLDER|INSTALLDIR|Error [0-9]+|Note: 1: ' |
+            Select-Object -First 25 | ForEach-Object { Write-Host ("    " + (Short $_.Line 300)) }
+    }
+    Write-Host '--- end diagnostics ---'
+  } catch { Write-Host "install diagnostics failed: $($_.Exception.Message)" }
+}
+
 # ---------------------------------------------------------------- results
 
 $script:Results = [System.Collections.Generic.List[object]]::new()
@@ -310,6 +334,7 @@ try {
 
     Write-Step "Install $OldVersion ($Installer)"
     $oldPath = Join-Path $old $OldFile
+    $msiLog = $null
     if ($Installer -eq 'nsis') {
         $p = Start-Process -FilePath $oldPath -ArgumentList '/S' -Wait -PassThru
     } else {
@@ -319,7 +344,7 @@ try {
     Check (@(0, 3010) -contains $p.ExitCode) "$OldVersion installer exit code" "$($p.ExitCode)"
     $inst = Wait-Until -TimeoutSec 90 -Condition { @(Get-TsInstall | Where-Object { $_.Version -eq $OldVersion })[0] }
     Check ([bool]$inst) "uninstall entry shows $OldVersion"
-    if (-not $inst) { throw 'The old version did not install.' }
+    if (-not $inst) { Show-InstallDiagnostics $msiLog; throw 'The old version did not install.' }
     $all = @(Get-TsInstall)
     Check ($all.Count -eq 1) 'exactly one uninstall entry' "$($all.Count)"
     Check ($inst.Hive -eq $HiveExpected) "install type is $HiveExpected" $inst.Hive
