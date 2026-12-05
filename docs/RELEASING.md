@@ -60,6 +60,18 @@ A mismatch means the address no longer holds the code that was verified
 against the official source. Do not release until that is understood; the
 `eas:robinhood-3p` target must not ship with a pin that does not hold.
 
+The same run re-reads the Solana Attestation Service on mainnet and devnet:
+the program must still point at the pinned program data account, the code
+in it must hash to the pin, and the upgrade authority must be the pinned
+one. If the code changed (the program was upgraded), every `sas:*`
+`check-attestation --rpc` already fails `program_code`. Do not just update
+the hash: compare the new code with its source and audit, re-run
+`pnpm --dir scripts/vectors sas-fixtures -- --write` against the new code
+(after updating `sas-pins.json` and `PROGRAM_CODE_SHA256` together), check
+that `cargo test -p tensorseed-attest` still passes, and say in the
+changelog what changed. A new upgrade authority with the same code is a
+warning in every read; record it in the pins and the changelog.
+
 For an update that includes a Windows ARM64 feed entry, the previous
 release's ARM64 build (NSIS, and separately MSI) must update from inside
 Desktop to the new version and land on it. The `ARM64 update test`

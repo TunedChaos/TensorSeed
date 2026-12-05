@@ -1,5 +1,71 @@
 # Changelog
 
+## 0.4.3 (unreleased)
+
+0.4.3 adds the Solana Attestation Service as an attestation target for
+claims signed by a `solana:` wallet, and fixes the site deploy script for
+pnpm 12.
+
+**Compatibility first.**
+
+- No existing format changes. Claims, `claim_sha256`, response signatures,
+  receipts, revocation lists, the serving record, the EAS schema (and its
+  UID), and EAS plans and reports are exactly as in 0.4.2.
+- `ts.attestation-plan/1` gains two optional fields (`cluster`,
+  `instructions`) and the `read` section of `ts.attestation-check/1` gains
+  two (`cluster`, `genesis_hash`). All are present only for a `sas` target.
+- The one new frozen format is the Solana credential and schema: credential
+  `tensorseed`, schema `tensorseed.serving-claim` version 1, the same ten
+  fields as the EAS schema, and the claim's `claim_sha256` as the nonce.
+- The offline path stays the default. `tensorseed-attest`,
+  `tensorseed-verify`, and the WebAssembly bundle gain no network, wallet,
+  or signing dependency. Tensorseed still holds no key and sends nothing.
+
+### Added
+
+- `sas:mainnet` and `sas:devnet`: the Solana Attestation Service (program
+  `22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG`). Each seller has their
+  own credential and schema, owned by the claim wallet, so every address is
+  derived from the claim. `attest-serving --register-schema -t sas:<cluster>
+  --authority <wallet>` prints the one-time setup, `attest-serving
+  <claim> -t sas:<cluster>` the attestation, and `--revoke` (no value
+  needed) the close. Plans list the instructions with every account, its
+  role, and the data in hex and base64; the wallet builds, signs, and sends
+  the transaction. Attestation data is capped at 800 bytes so it fits in one
+  transaction.
+- `check-attestation -t sas:<cluster>` checks a saved copy of the three
+  accounts (as `solana account --output json` prints them) or, with
+  `--rpc` and no UID, reads them from Solana nodes: the genesis hash must
+  match, one `getMultipleAccounts` call per node at the `finalized`
+  commitment, nodes must agree, and the program must still hold the pinned
+  code (SHA-256 of its program data) or `program_code` fails and nothing is
+  read. The upgrade authority is reported. The read-only client gains
+  exactly two methods (`getGenesisHash`, `getMultipleAccounts`).
+- Golden vectors from two independent SAS client libraries that agree on
+  every byte (`scripts/vectors/sas-golden.mjs`), account fixtures written
+  by the deployed program run locally from its pinned bytes
+  (`sas-fixtures.mjs`), and SAS in `check-pins.mjs`.
+
+### Security notes
+
+- The SAS program is upgradeable. When pinned, its mainnet upgrade
+  authority was a multisig needing one approval of two members, with no
+  time lock, and the deployed code is not a verified build of the audited
+  source. Tensorseed pins the code by hash, says so in every plan, and
+  fails an `--rpc` check if the code changes. See "Trusting the SAS
+  program" in `docs/INTEGRATE-A-MARKETPLACE.md`.
+- SAS keeps no record of a closed attestation: a missing one means "not
+  attested, or revoked", and both fail.
+
+### Fixed
+
+- `site/deploy.sh` works with pnpm 12: `pnpm dlx` may run exactly the
+  esbuild and workerd install scripts wrangler needs, and nothing else. It
+  now checks every build prerequisite, including wasm-bindgen-cli at the
+  version in `Cargo.lock`, before anything is built or uploaded, so a
+  missing tool cannot leave one site deployed and the next not. The
+  explorer's wasm build names the same version.
+
 ## 0.4.2 (2026-12-04)
 
 0.4.2 reads attestations straight from a node, checks a claim's model id

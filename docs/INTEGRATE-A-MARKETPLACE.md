@@ -6,7 +6,9 @@
 This guide is for the other side of
 [SELL-INFERENCE.md](SELL-INFERENCE.md): an inference marketplace, a
 router, or an API gateway that lists sellers and wants to check what they
-claim to serve. It covers what ships in Tensorseed 0.4.2.
+claim to serve. It covers what ships in Tensorseed 0.4.3.
+Features that landed in 0.4.3 are marked **0.4.3** (the Solana Attestation
+Service targets `sas:mainnet` and `sas:devnet`).
 Features that landed in 0.4.2 are marked **0.4.2** (`check-attestation
 --rpc`, `eas:robinhood-3p`, and `check-claim --check-models`).
 Features that landed in 0.4.1 are marked **0.4.1** (on-chain
@@ -19,7 +21,7 @@ Every command, field, header, and path below was checked against the
 code, and the example outputs come from real runs against the official
 catalog and a llama.cpp seller behind `serve-inference --sign`. Formats
 are versioned `/1` and may still change before 1.0. Ideas that are not
-built yet are listed under [Planned](#13-planned-not-in-042).
+built yet are listed under [Planned](#13-planned-not-in-043).
 
 Tensorseed has no marketplace code, holds no wallet keys, and has no
 dependency on any payment rail. You keep listings, routing, billing,
@@ -43,7 +45,7 @@ Contents:
 10. [Security notes](#10-security-notes)
 11. [Integration checklist](#11-integration-checklist)
 12. [Reference: exit codes and limits](#12-reference-exit-codes-and-limits)
-13. [Planned (not in 0.4.2)](#13-planned-not-in-042)
+13. [Planned (not in 0.4.3)](#13-planned-not-in-043)
 14. [Appendix: writing an encoder](#appendix-writing-an-encoder)
 
 ## 1. What you can verify, and what you cannot
@@ -1124,10 +1126,10 @@ reads.
 |---|---|
 | `tensorseed attest-serving <claim.json> --target <t> [--out plan.json]` | Checks the claim offline (the `check-claim` document, expiry, revocation, and a required wallet signature; a failing or unsigned claim gets no plan, and the error names `claim-serving --sig`), derives the record, and prints a `ts.attestation-plan/1` |
 | `tensorseed attest-serving --list-targets` | The encoders and the wallet kinds each accepts |
-| `tensorseed attest-serving <claim.json> --target <t> --revoke <uid>` | The plan to revoke an attestation the seller made (allowed for an expired or revoked claim) |
-| `tensorseed attest-serving --target <t> --register-schema` | The one-time schema registration, for a deployment that does not have the Tensorseed schema yet |
+| `tensorseed attest-serving <claim.json> --target <t> --revoke <uid>` | The plan to revoke an attestation the seller made (allowed for an expired or revoked claim). For `sas:*` (0.4.3) the address comes from the claim, so `--revoke` may be given without a value |
+| `tensorseed attest-serving --target <t> --register-schema` | The one-time schema registration, for a deployment that does not have the Tensorseed schema yet. For `sas:*` (0.4.3), the seller's own credential and schema, with `--authority <wallet>` |
 | `tensorseed check-attestation <claim.json> --target <t> --attestation <copy.json>` | Offline: compares a saved copy of an attestation with the claim. The claim must be signed by its `seller_wallet` |
-| `tensorseed check-attestation <claim.json> --target <t> --rpc <url> --uid <uid>` (or `--tx <hash>`) | 0.4.2, EAS only: reads the attestation from a JSON-RPC node you choose instead of a saved copy, then runs the same checks (see "Reading from a node" below) |
+| `tensorseed check-attestation <claim.json> --target <t> --rpc <url> --uid <uid>` (or `--tx <hash>`) | 0.4.2: reads the attestation from a JSON-RPC node you choose instead of a saved copy, then runs the same checks (see "Reading from a node" below). For `sas:*` (0.4.3) no `--uid` is needed: the addresses come from the claim |
 
 **The record.** A claim becomes a neutral `ts.serving-record/1`, derived
 by code and never typed by hand. `record_sha256` is the SHA-256 of its
@@ -1165,9 +1167,11 @@ deployment that does not have it yet.
 The bare `eas` target works for any deployment the seller has confirmed, and
 only with `--chain-id`, `--eas`, and `--schema-registry`; there is no
 default for any other chain, and it is the route for a test network that has
-no preset. The `json` target prints the record as canonical JSON for chains
-and services where the sender wraps the data with their own tooling. It is the
-only non-EVM path, and it encodes nothing chain specific.
+no preset. `sas:mainnet` and `sas:devnet` (0.4.3) use the Solana Attestation
+Service for a `solana:` wallet; see "Solana Attestation Service" below.
+The `json` target prints the record as canonical JSON for chains
+and services where the sender wraps the data with their own tooling. It
+encodes nothing chain specific.
 
 **The EAS schema is frozen.** Exact characters:
 
@@ -1334,6 +1338,132 @@ expired attestation, no contract, or a pin mismatch), 2 the chain could not
 be read or read consistently (a bad URL, no answer, the wrong chain, nodes
 that disagree, a transaction or attestation that is not final yet). Errors
 of that kind print `error: ...` on standard error and no report.
+
+**Solana Attestation Service (0.4.3, `sas:mainnet` and `sas:devnet`).**
+For a claim whose `seller_wallet` is a `solana:` wallet, the record can be
+published with the Solana Attestation Service (SAS), program
+`22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG` on mainnet and devnet. The
+program id is compiled in and there is no bare `sas` target, so a plan can
+never point at another program.
+
+Every seller has their own credential and schema, owned by the claim
+wallet, with fixed names, so a verifier derives every address from the
+claim alone and needs nothing else from the seller:
+
+| Account | Derivation (program derived address of the SAS program) |
+|---|---|
+| Credential | seeds `"credential"`, the wallet, `"tensorseed"` |
+| Schema | seeds `"schema"`, the credential, `"tensorseed.serving-claim"`, version byte `1` |
+| Attestation | seeds `"attestation"`, the credential, the schema, the nonce; the nonce is the claim's `claim_sha256` (32 bytes) |
+
+The schema's layout is frozen: the same ten fields, in the same order and
+with the same names, as the EAS schema (`claimSha256`, `catalog`, `repo`,
+`revision`, `servedModelId`, `publicBaseUrl`, `runtime`, `entrypoint`,
+`responsePubkey`, `startedAt`), as SAS types `13,12,12,12,12,12,12,12,13,3`
+(byte vectors, strings, and a u64, little endian with u32 length prefixes).
+The attestation's expiry is the claim's `expires_at` (0 for none). Its data
+may be at most 800 bytes, so it fits in one transaction; `attest-serving`
+refuses a longer record and names the text fields to shorten.
+
+The flow, each step a plan the seller reads and sends from their own
+wallet (Tensorseed never signs or sends):
+
+```sh
+# Once per wallet: the credential and the schema (about 0.0033 SOL of rent, locked).
+tensorseed attest-serving --register-schema -t sas:devnet --authority <solana wallet>
+# Per claim: the attestation (about 0.0026 SOL of rent, returned on revocation).
+tensorseed attest-serving served-weights.json -t sas:devnet
+# Revoke: close the attestation account.
+tensorseed attest-serving served-weights.json -t sas:devnet --revoke
+```
+
+A SAS plan has `cluster` (the name and genesis hash) and `instructions`
+instead of `chain` and `calldata`, both additive to `ts.attestation-plan/1`
+and absent from an EAS plan. Each instruction lists its program, every
+account with its role (signer, writable), and its data in hex and base64,
+in order; the wallet is the fee payer and the only signer. Build one
+transaction with them in any wallet or tool you trust. Try `sas:devnet`
+first.
+
+A saved copy for `check-attestation --attestation` is one JSON object
+with the three accounts, each as `solana account <address> --output json`
+prints it (or the `value` of a `getAccountInfo` answer with base64 data);
+use `null` for an account that does not exist:
+
+```json
+{"credential": {"pubkey": "...", "account": {"owner": "22zo...", "data": ["<base64>", "base64"]}},
+ "schema": {...}, "attestation": {...}}
+```
+
+The checks: every account is owned by the SAS program and sits at the
+derived address (`owner`, `address`); the credential's authority is the
+claim wallet and its name is `tensorseed` (`credential`); the schema is
+`tensorseed.serving-claim` version 1 under that credential, with the frozen
+layout and field names, and not paused (`schema`); the attestation names
+the claim (nonce, credential, schema) (`attestation`), was signed by the
+claim wallet (`attester`), carries the ten fields of the record derived
+from the claim, byte for byte with nothing after them (`data`), and has the
+claim's expiry and has not expired (`expiry`, `expired`). Warnings: a
+credential that authorizes other signers too (`credential_signers`; any of
+them could make or close attestations under it) and a tokenized attestation
+(`token_account`).
+
+SAS closes the account on revocation and keeps no revoked record in account
+state, so a missing attestation means "not attested, or revoked" and the two
+cannot be told apart on chain. Both fail. A claim revocation
+([4.8](#48-expiry-and-revocation)) is the place for a reason.
+
+With `--rpc` (no `--uid` or `--tx`), the node must be a Solana JSON-RPC
+node:
+
+```sh
+tensorseed check-attestation claim.json -t sas:mainnet \
+  --rpc https://node-a.example/KEY --rpc https://node-b.example/KEY
+```
+
+1. `getGenesisHash` must give the cluster's genesis hash, or the run stops
+   (exit 2).
+2. One `getMultipleAccounts` call reads five fixed addresses at the
+   `finalized` commitment, in base64: the program, its program data, and
+   the claim's credential, schema, and attestation. Everything comes from
+   one final slot. `--rpc-block` must be left at `finalized`.
+3. The program must point at the pinned program data account
+   `HqaxR5hg8yYyuM5QPiWMhSAvXGWwfDBbvthvYpqMQ73v`, and the code in it must
+   hash (SHA-256 of the account after its 45-byte header) to the pin
+   `afacc7215d6ab6759bcf5edb958a1ad1d9de7559d53ac807c6aa4775a1a5a357`. If
+   not, `program_code` fails and the accounts are not checked. The upgrade
+   authority is reported (`program_authority`): the pinned one passes, no
+   authority passes as immutable, and another one is a warning.
+4. The three accounts go through the same checks as a saved copy.
+
+The `read` section then has `cluster` and `genesis_hash` in place of
+`chain_id`, the program id as `contract`, and each endpoint's slot as its
+`block`. The client rules are the same as for EAS (the two Solana methods
+are added to the fixed list; https or loopback http, 1 MiB, no redirect to
+another origin, the URL never printed, nodes must agree).
+
+**Trusting the SAS program.** Read this before relying on a SAS
+attestation:
+
+- The program is upgradeable. When it was pinned (slot 345635788, last
+  deployed in June 2025), its upgrade authority on mainnet was a Squads
+  multisig vault whose multisig needs one approval of two members with no
+  time lock, so a single key holder can replace the code at once. The
+  devnet program has its own authority.
+- The deployed code is not a verified build: the public verification
+  service reports it as unverified, and it cannot be shown to equal the
+  audited source plus its fixes. Tensorseed tested its encoder and checks
+  against the exact deployed code (run locally from the pinned bytes), not
+  against the source.
+- The SAS source has moved on (a 2.0.0 release is not deployed). Account
+  layouts are the same, and an upgrade to it would still fail the code pin
+  until Tensorseed re-checks and re-pins it.
+
+The code pin is what makes an `--rpc` read safe to rely on: if the program
+changes, every read fails `program_code` until a Tensorseed release pins
+the new code. A saved copy carries no program, so with `--attestation` the
+program is whatever the copy's source says it is; prefer `--rpc` with two
+independent nodes for anything that gates money.
 
 **What a marketplace may and must not infer.**
 
@@ -2504,7 +2634,7 @@ today says nothing about tomorrow, so downgrade on stale evidence.
 
 None of these tiers proves that every answer came from the claimed
 weights. That needs hardware attestation, which 0.4.2 does not have
-([section 13](#13-planned-not-in-042)).
+([section 13](#13-planned-not-in-043)).
 
 ## 8. Health checks, `/v1/models`, and upstream keys
 
@@ -2628,7 +2758,7 @@ weights. That needs hardware attestation, which 0.4.2 does not have
 | `verify-response` | valid | invalid or unsigned, or no receipt with `--require-receipt` | error (for example the claim does not verify) |
 | `check-endpoint` | pass | fail | inconclusive, unsupported, or an error that prevents a verdict |
 | `check-claim` (0.3.1) | every check passed (warnings allowed) | any check failed, or with `--check-models` or `--models-file` (0.4.2) the model list does not list the id | the claim, the catalog, or the seller's revocation list could not be read (`inconclusive`), a `--revocations` list could not be read, or with `--require-models` the model list could not be read |
-| `check-attestation` (0.4.1) | every check passed (warnings allowed) | any check failed | a revocation list could not be read in full (`inconclusive`), or an error (an unreadable or malformed file, an unknown target); with `--rpc` (0.4.2) also a bad URL, no answer, the wrong chain, nodes that disagree, or an attestation that is not final yet |
+| `check-attestation` (0.4.1) | every check passed (warnings allowed) | any check failed | a revocation list could not be read in full (`inconclusive`), or an error (an unreadable or malformed file, an unknown target); with `--rpc` (0.4.2) also a bad URL, no answer, the wrong chain or Solana cluster, nodes that disagree, or an attestation that is not final yet |
 | `attest-serving` (0.4.1) | plan printed | the claim failed its checks (no plan) | error (bad option, unreadable file, a claim that cannot be attested, an existing `--out` file) |
 | `calibrate-reference` (0.3.1) | calibrated copy written | error | |
 | `revoke-claim` (0.3.1) | revocation written (or message printed) | error | |
@@ -2650,22 +2780,20 @@ weights. That needs hardware attestation, which 0.4.2 does not have
 | `seller_wallet` | 128 bytes; a `solana:` address decodes to exactly 32 bytes (0.4.0) |
 | Attestation record text fields | 1024 bytes each (0.4.1) |
 | Claim or attestation copy read by `attest-serving` and `check-attestation` | 4 MiB, files only (0.4.1) |
-| `check-attestation --rpc` (0.4.2) | https only (http to this machine), 15 s per request, 1 MiB per answer, at most 2 redirects and none to another scheme, host, or port |
+| `check-attestation --rpc` (0.4.2) | https only (http to this machine), 15 s per request, 1 MiB per answer, at most 2 redirects and none to another scheme, host, or port; for `sas:*` (0.4.3) read at the `finalized` commitment only |
+| SAS attestation data (0.4.3) | 800 bytes |
 | `check-claim --check-models` (0.4.2) | 10 s, 1 MiB, at most 10,000 listed ids, at most 3 redirects and none to another origin, no proxy, no non-public address |
 | Wallet signature input | 256 bytes; `solana:` signatures as 128 hex, padded base64, or base58, stored as 128 lowercase hex (0.4.0) |
 
-## 13. Planned (not in 0.4.2)
+## 13. Planned (not in 0.4.3)
 
-Not in 0.4.2. Design notes are in
+Not in 0.4.3. Design notes are in
 [verified-serving.md](plans/verified-serving.md); none of this has a
 release date.
 
 - **Stake and bonded identities**, so a claim can be tied to more than a
   wallet's statement. (On-chain serving attestations shipped in 0.4.1,
-  [4.9](#49-on-chain-attestations-041-optional).)
-- **A Solana attestation encoder** (the Solana Attestation Service),
-  planned for 0.4.3. (`check-attestation --rpc` for EAS and the
-  third-party Robinhood Chain target shipped in 0.4.2,
+  `--rpc` reading in 0.4.2, and the Solana Attestation Service in 0.4.3,
   [4.9](#49-on-chain-attestations-041-optional).)
 - **Evidence bundles and dispute tooling** (`ts.challenge-evidence/1`
   and a full generation dispute mode for `check-endpoint`).
@@ -2691,7 +2819,7 @@ sends.
 
 ```rust
 pub trait AttestationEncoder {
-    fn id(&self) -> &'static str;                       // "eas"
+    fn id(&self) -> &'static str;                       // "eas", "sas", "json"
     fn attester_kinds(&self) -> &'static [WalletKind];  // who may attest
     fn plan(&self, rec: &ServingRecord, opts: &EncodeOptions) -> Result<AttestationPlan>;
     fn revoke_plan(&self, uid: &str, opts: &EncodeOptions) -> Result<AttestationPlan>;
@@ -2717,7 +2845,12 @@ Rules for a new encoder:
 - Add one row to the target list in `tensorseed_attest::targets` and one
   match arm in `encoder_for`.
 - Ship golden vectors computed by an independent library (see
-  `scripts/vectors/eas-golden.mjs` for the pattern), and a test that tampers
-  with every field.
+  `scripts/vectors/eas-golden.mjs` and `sas-golden.mjs` for the pattern;
+  two libraries that agree are better than one), and a test that tampers
+  with every field. Where the target is a program you can run locally, also
+  check what it actually writes (`scripts/vectors/sas-fixtures.mjs` runs
+  the pinned SAS code in a local runtime).
+- Pin third-party code by hash and say in every plan if it is upgradeable.
+  A plan carries the instructions or call data, never a signed transaction.
 - Add no dependency that can sign, reach a network, or read a key. A test
   in `tensorseed-attest` fails if one appears.

@@ -663,7 +663,7 @@ pnpm add @tensorseed/verify
 See [INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#56-verify-in-javascript)
 for a usage example.
 
-### Publish an attestation (optional, 0.4.1 and 0.4.2)
+### Publish an attestation (optional, 0.4.1 to 0.4.3)
 
 A signed claim is enough to list. If you also want a public, timestamped
 statement from your wallet that the claim exists, which you can withdraw
@@ -675,9 +675,9 @@ You need a claim that names a `seller_wallet` and a `--public-url`, and
 that the wallet has signed (the same `claim-serving --sig` step as in
 [Sign responses](#sign-responses) above).
 An unsigned claim is refused, with that command printed. For the `eas`
-targets the wallet must be a bare `0x` form (a `solana:` wallet can use
-the `json` target). Tensorseed holds no key and sends nothing: it prints
-the data, and you send it from your own wallet.
+targets the wallet must be a bare `0x` form; a `solana:` wallet uses the
+`sas` targets (since 0.4.3, below). Tensorseed holds no key and sends
+nothing: it prints the data, and you send it from your own wallet.
 
 ```sh
 tensorseed attest-serving --list-targets
@@ -711,6 +711,43 @@ the same wallet. A revoked attestation cannot be restored; make a new claim
 and a new attestation to serve again. The full description, the copy format,
 and what marketplaces check are in
 [INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#49-on-chain-attestations-041-optional).
+
+**With a Solana wallet (0.4.3).** The `sas:devnet` and `sas:mainnet`
+targets publish to the Solana Attestation Service. Rehearse on devnet with
+a devnet wallet first. Once per wallet, create your credential and schema
+(about 0.0033 SOL of rent, which stays locked):
+
+```sh
+tensorseed attest-serving --register-schema -t sas:devnet --authority <your solana wallet>
+```
+
+Then, per claim (about 0.0026 SOL of rent, returned when you revoke):
+
+```sh
+tensorseed attest-serving served-weights.json -t sas:devnet --out plan.json
+```
+
+Each plan lists one transaction's instructions: the program, every account
+with its role, and the data in base64. Your wallet is the fee payer and the
+only signer. Build and send the transaction from your own wallet or a tool
+you trust; check the cluster's genesis hash and the program id in the plan
+first. There is no UID to keep: the attestation's address is derived from
+the claim, so anyone can check it with only the claim:
+
+```sh
+tensorseed check-attestation served-weights.json -t sas:devnet \
+  --rpc https://node-a.example --rpc https://node-b.example
+```
+
+To revoke, `tensorseed attest-serving served-weights.json -t sas:devnet
+--revoke` prints the instruction that closes the attestation account (the
+rent comes back). SAS keeps no record of a closed attestation, so also
+publish a claim revocation with `revoke-claim`. The SAS program is
+upgradeable by its operator; Tensorseed pins its code by hash and
+`check-attestation --rpc` fails if it changes. Read "Trusting the SAS
+program" in
+[INTEGRATE-A-MARKETPLACE.md](INTEGRATE-A-MARKETPLACE.md#49-on-chain-attestations-041-optional)
+before you rely on it.
 
 ## 7. License duties when you sell access
 
