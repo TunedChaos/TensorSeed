@@ -21,7 +21,11 @@ export function shortHex(s: string, head = 8, tail = 4): string {
 }
 
 export function joinUrl(base: string, ...parts: string[]): string {
-  let out = base.replace(/\/+$/, "");
+  // Trim trailing slashes with a loop: a `/\/+$/` regex is quadratic on a long
+  // run of slashes.
+  let end = base.length;
+  while (end > 0 && base.charCodeAt(end - 1) === 47) end -= 1;
+  let out = base.slice(0, end);
   for (const p of parts) {
     const bit = p.replace(/^\/+/, "");
     if (bit) out += `/${bit}`;

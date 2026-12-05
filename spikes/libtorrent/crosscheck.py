@@ -17,6 +17,8 @@ import libtorrent as lt
 exe, content = sys.argv[1], sys.argv[2]
 parent, name = os.path.split(os.path.abspath(content))
 ok = True
+# A private directory keeps the output path unguessable (tempfile.mktemp is racy).
+tmpdir = tempfile.mkdtemp(prefix="crosscheck-")
 for pl in map(int, sys.argv[3:]):
     for kind, flags in (("v2", lt.create_torrent.v2_only), ("hybrid", 0)):
         fs = lt.file_storage()
@@ -24,7 +26,7 @@ for pl in map(int, sys.argv[3:]):
         ct = lt.create_torrent(fs, pl, flags=flags)
         lt.set_piece_hashes(ct, parent)
         ref = lt.torrent_info(lt.bencode(ct.generate()))
-        out = tempfile.mktemp(suffix=".torrent")
+        out = os.path.join(tmpdir, "ours.torrent")
         subprocess.run([exe, content, out, str(pl), kind], check=True, capture_output=True)
         ours = lt.torrent_info(out)
         r, o = ref.info_hashes(), ours.info_hashes()
@@ -32,4 +34,5 @@ for pl in map(int, sys.argv[3:]):
         ok &= same
         print(f"{'MATCH' if same else 'DIFFER'}\tpiece={pl}\t{kind}\tlibtorrent v1={r.v1 if r.has_v1() else '-'} v2={r.v2}\ttensorseed v1={o.v1 if o.has_v1() else '-'} v2={o.v2}")
         os.unlink(out)
+os.rmdir(tmpdir)
 sys.exit(0 if ok else 1)
