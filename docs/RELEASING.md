@@ -60,11 +60,13 @@ A mismatch means the address no longer holds the code that was verified
 against the official source. Do not release until that is understood; the
 `eas:robinhood-3p` target must not ship with a pin that does not hold.
 
-For an update that includes a Windows ARM64 feed entry, install the
-previous release's ARM64 build (NSIS, and separately MSI) on a Windows
-ARM64 machine or VM, then update from inside Desktop and confirm it lands
-on the new version. If this cannot be tested, leave the two ARM64 flags out
-of `make-latest-json` and ship the entries in a later patch release.
+For an update that includes a Windows ARM64 feed entry, the previous
+release's ARM64 build (NSIS, and separately MSI) must update from inside
+Desktop to the new version and land on it. The `ARM64 update test`
+workflow does this on a Windows 11 ARM64 runner, after the tag build and
+after signing (see "Test the Windows ARM64 update" below). If it cannot be
+run or does not pass, leave the two ARM64 flags out of `make-latest-json`
+and ship the entries in a later patch release.
 
 Before a release that changes response signing (0.4.0 and later), run
 the signing proxy by hand in front of the pinned engine versions listed
@@ -197,6 +199,7 @@ awk -v v="## $ver " 'index($0,v)==1{f=1;next} f&&/^## /{exit} f' /path/to/Tensor
     --out latest.json
 ```
 
+Run the ARM64 update test (see "Test the Windows ARM64 update" below) if the feed lists ARM64.
 Then create the GitHub Release. Upload `SHA256SUMS` and
 `SHA256SUMS.minisig` with the archives first, and `latest.json` last.
 Do not also list `*.sig`: `Tensorseed.Desktop_*` already matches the
@@ -223,6 +226,44 @@ Check that `latest.json` lists five platforms (`linux-x86_64-appimage`,
 page and
 verify a download against `SHA256SUMS` as in
 [RELEASE-KEY.md](../RELEASE-KEY.md).
+
+## Test the Windows ARM64 update
+
+Run this after `latest.json` is written and before the GitHub Release is
+created. The `ARM64 update test` workflow runs on a Windows 11 ARM64 runner,
+once for NSIS (per user) and once for MSI (per machine). Each run installs
+the previous release's ARM64 build from its public release (checked against
+that release's `SHA256SUMS` and minisign signature), points `github.com` at
+a local HTTPS server on the runner only (hosts entry plus a throwaway CA), and
+drives the unmodified app through its own update check. It first shows that
+a feed with a wrong signature is refused, then that your real signed feed
+updates the install in place to the new version: same install type, same
+folder, ARM64 executable, user data untouched, and no further update offered.
+
+It needs no signing key and no secret. The ARM64 installers come from the
+tag run's `release-desktop-windows-arm64` artifact (the same bytes you sign),
+and `latest.json` is passed as a base64 input. Nothing is published.
+
+```fish
+cd ~/releases/$ver
+set run (gh run list --repo $repo --workflow release-build.yml --branch $tag --limit 1 --json databaseId --jq '.[0].databaseId')
+gh workflow run arm64-update-test.yml --repo $repo --ref main \
+    -f mode=full -f run_id=$run -f latest_json_b64=(base64 -w0 latest.json)
+sleep 10
+gh run watch (gh run list --repo $repo --workflow arm64-update-test.yml --limit 1 --json databaseId --jq '.[0].databaseId') --repo $repo --exit-status
+```
+
+The job summary lists every check and prints the SHA-256 of the installer
+that was tested; it must match the line for that file in `SHA256SUMS`. If
+both runs pass, create the release. If either fails, leave the two ARM64
+entries out: run `sign-updater` with `--no-arm64`, run `make-latest-json`
+without `--nsis-arm64` and `--msi-arm64`, and ship the entries in a later
+patch release.
+
+`-f mode=dry` needs no signed files. It installs the previous release's ARM64
+build and checks the test harness itself (redirect, CA trust, local server,
+debug-port driving, refusal of a wrong signature). Run it any time, for
+example before tagging. It also runs on pull requests that change the test.
 
 ## Running the workflow by hand
 

@@ -1,0 +1,189 @@
+# Proves that an unmodified Windows ARM64 install of the previous release
+# updates in place to the new release's signed ARM64 installers, for both
+# installer types (NSIS per user, MSI per machine), on a real Windows 11
+# ARM64 runner. Nothing is published and nothing is signed here.
+#
+# Modes
+#   dry   No signed files needed. Installs the previous release's ARM64 build,
+#         then checks the test harness end to end: a hosts entry and a
+#         throwaway local CA point github.com at a local HTTPS server, the
+#         app's own update check reaches that server, and a feed with a
+#         wrong signature is refused. Runs on workflow_dispatch and on pull
+#         requests that touch this test.
+#   full  Everything in dry mode, then the real signed latest.json and the ARM64
+#         installers of the release build update the install in place. Only on
+#         workflow_dispatch.
+#
+# How the signed files get in (full mode), with no signing key and no secret
+# anywhere in CI:
+#   - The installers come from the "Release build" run for the tag, as the
+#     artifact release-desktop-windows-arm64. They are the same bytes that get
+#     signed and published (signing writes separate .sig files and latest.json).
+#   - latest.json (signed on the signing machine) is passed as a base64 input.
+#     It holds only public signatures and URLs. The client checks every
+#     installer against the public key in its own configuration, so a wrong
+#     file or signature fails the test.
+# A draft GitHub Release is deliberately not used: reading draft assets needs
+# a token with contents: write, and this job has no use for it.
+#
+# See docs/RELEASING.md ("Test the Windows ARM64 update") and
+# scripts/arm64-update-test/run.ps1.
+name: ARM64 update test
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry (harness check, no signed files) or full (update to the signed new version)"
+        type: choice
+        options: [dry, full]
+        default: dry
+      run_id:
+        description: "full mode: run id of the Release build run for the new version's tag"
+        type: string
+        required: false
+      latest_json_b64:
+        description: "full mode: the signed latest.json, base64 encoded (base64 -w0 latest.json)"
+        type: string
+        required: false
+      old_version:
+        description: "Previous release to install first"
+        type: string
+        default: "0.4.1"
+      new_version:
+        description: "Version being released"
+        type: string
+        default: "0.4.2"
+  pull_request:
+    paths:
+      - ".github/workflows/arm64-update-test.yml"
+      - "scripts/arm64-update-test/**"
+
+permissions: {}
+
+concurrency:
+  group: arm64-update-test-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  update-test:
+    name: ${{ matrix.installer }} (${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'dry' }})
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [nsis, msi]
+    env:
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'dry' }}
+      OLD_VERSION: ${{ inputs.old_version || '0.4.1' }}
+      NEW_VERSION: ${{ inputs.new_version || '0.4.2' }}
+      INSTALLER: ${{ matrix.installer }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/arm64-update-test
+            keys
+
+      - name: Check the inputs
+        shell: pwsh
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+          LATEST_JSON_B64: ${{ inputs.latest_json_b64 }}
+        run: |
+          foreach ($v in $env:OLD_VERSION, $env:NEW_VERSION) {
+            if ($v -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Not a version: '$v'" }
+          }
+          if ($env:MODE -eq 'full') {
+            if ($env:RUN_ID -notmatch '^[0-9]+$') { throw 'full mode needs run_id (digits only).' }
+            if (-not $env:LATEST_JSON_B64) { throw 'full mode needs latest_json_b64.' }
+          }
+          Write-Host "mode=$env:MODE installer=$env:INSTALLER $env:OLD_VERSION -> $env:NEW_VERSION"
+
+      - name: Check the Release build run (full mode)
+        if: env.MODE == 'full'
+        shell: bash
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          row="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" \
+            --jq '[.path, .event, .head_branch, .status, .conclusion, .head_sha] | @tsv')"
+          echo "run ${RUN_ID}: ${row}"
+          IFS=$'\t' read -r path event branch status conclusion sha <<< "${row}"
+          [[ "${path}" == .github/workflows/release-build.yml* ]] || { echo "run ${RUN_ID} is not a Release build run" >&2; exit 1; }
+          [[ "${event}" == "push" && "${branch}" == "v${NEW_VERSION}" ]] || { echo "run ${RUN_ID} is not the tag run for v${NEW_VERSION} (a rehearsal run is not accepted)" >&2; exit 1; }
+          [[ "${status}" == "completed" && "${conclusion}" == "success" ]] || { echo "run ${RUN_ID} did not finish successfully" >&2; exit 1; }
+          echo "Testing the ARM64 installers built from ${sha}" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Download the ARM64 installers from that run (full mode)
+        if: env.MODE == 'full'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-desktop-windows-arm64
+          path: ${{ runner.temp }}\new
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Write the signed latest.json (full mode)
+        if: env.MODE == 'full'
+        shell: pwsh
+        env:
+          LATEST_JSON_B64: ${{ inputs.latest_json_b64 }}
+        run: |
+          $bytes = [Convert]::FromBase64String($env:LATEST_JSON_B64)
+          [IO.File]::WriteAllBytes((Join-Path $env:RUNNER_TEMP 'latest.json'), $bytes)
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP 'new') | Format-Table Name, Length
+
+      - name: Fetch minisign (pinned release and hash)
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'minisign.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/jedisct1/minisign/releases/download/0.12/minisign-0.12-win64.zip' -OutFile $zip
+          $want = '37b600344e20c19314b2e82813db2bfdcc408b77b876f7727889dbd46d539479'
+          $got = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($got -ne $want) { throw "minisign archive hash mismatch: $got" }
+          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'minisign')
+          $exe = Join-Path $env:RUNNER_TEMP 'minisign\minisign-win64\aarch64\minisign.exe'
+          if (-not (Test-Path $exe)) { throw 'minisign.exe (aarch64) not found in the archive' }
+          "MINISIGN_EXE=$exe" | Add-Content -Path $env:GITHUB_ENV
+
+      - name: Run the update test
+        shell: pwsh
+        run: |
+          $params = @{
+            Installer      = $env:INSTALLER
+            Mode           = $env:MODE
+            OldVersion     = $env:OLD_VERSION
+            NewVersion     = $env:NEW_VERSION
+            Repo           = $env:GITHUB_REPOSITORY
+            Work           = (Join-Path $env:RUNNER_TEMP 'update-test')
+            MinisignExe    = $env:MINISIGN_EXE
+          }
+          if ($env:MODE -eq 'full') {
+            $params.NewDir = (Join-Path $env:RUNNER_TEMP 'new')
+            $params.LatestJsonFile = (Join-Path $env:RUNNER_TEMP 'latest.json')
+          }
+          & ./scripts/arm64-update-test/run.ps1 @params
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Remove the redirect, certificates, and server
+        if: always()
+        shell: pwsh
+        run: |
+          & ./scripts/arm64-update-test/run.ps1 -Installer $env:INSTALLER -Cleanup -MinisignExe x -Work (Join-Path $env:RUNNER_TEMP 'update-test')
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: arm64-update-test-${{ matrix.installer }}-logs
+          path: ${{ runner.temp }}\update-test\logs
+          if-no-files-found: ignore
+          retention-days: 14
