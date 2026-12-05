@@ -121,6 +121,9 @@ update all four plus the website in one commit.
   encrypted USB drive in a separate place). A backup of the key is useless
   without the passphrase, and the passphrase alone is useless without the
   key, so store them apart.
+- When you sign, pass the path to your release key, or set
+  `TENSORSEED_RELEASE_KEY`. The key can live on removable encrypted
+  storage.
 - Never copy the release key to the publishing host, CI secrets, or the
   repository. `.gitignore` excludes `*.key`, but do not rely on it.
 
@@ -132,11 +135,17 @@ signing machine. The full fish commands are in
 [docs/RELEASING.md](docs/RELEASING.md).
 
 `just sign` only passes the key path to minisign; nothing is stored. It
-expects `dist/SHA256SUMS` (copy the CI artifact into `dist/` first):
+expects `dist/SHA256SUMS` (copy the CI artifact into `dist/` first).
+Pass the path to your release key, or set `TENSORSEED_RELEASE_KEY`. If
+neither is set, `just sign` uses `~/.tensorseed-release/tensorseed-release.key`.
+The key can live on removable encrypted storage. `just verify-dist`
+uses the committed public key by default; pass a `.pub` path or key
+line to override.
 
 ```sh
-just sign ~/.tensorseed-release/tensorseed-release.key
-just verify-dist ~/.tensorseed-release/tensorseed-release.pub
+just sign
+# or: just sign /path/to/tensorseed-release.key
+just verify-dist
 ```
 
 ## Rotation and compromise

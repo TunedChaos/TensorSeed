@@ -343,18 +343,22 @@ and test builds use `build:unsigned` and need no key.
 
 Sign the exact files from the CI artifact; rebuilding them changes the
 bytes and breaks the signature. Spaces in those file names are already
-dots. After `SHA256SUMS` is signed (see docs/RELEASING.md):
+dots. After `SHA256SUMS` is signed (see docs/RELEASING.md), pass the
+path to your updater key in `TENSORSEED_UPDATER_KEY`, or use the
+default `~/.tauri/tensorseed-desktop-updater.key`. The key can live
+on removable encrypted storage.
 
 ```fish
 set ver 0.3.2
 cd ~/releases/$ver
+set -q TENSORSEED_UPDATER_KEY; or set TENSORSEED_UPDATER_KEY ~/.tauri/tensorseed-desktop-updater.key
 read -s -P 'updater key password: ' -x TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 for f in \
         Tensorseed.Desktop_{$ver}_amd64.AppImage \
         Tensorseed.Desktop_{$ver}_x64-setup.exe \
         Tensorseed.Desktop_{$ver}_x64_en-US.msi
     pnpm --dir /path/to/TensorSeed/desktop tauri signer sign \
-        -f ~/.tauri/tensorseed-desktop-updater.key --app-version $ver $PWD/$f
+        -f $TENSORSEED_UPDATER_KEY --app-version $ver $PWD/$f
 end
 set -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 ```

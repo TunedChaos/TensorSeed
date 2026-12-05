@@ -199,19 +199,25 @@ release-keygen dir:
     echo "  2. Publish the public key line above in README.md, docs/RUN-A-MIRROR.md and RELEASE-KEY.md."
     echo "  3. Sign a release: just dist && just sign $sk"
 
-# Sign dist/SHA256SUMS with the offline RELEASE key (never the catalog key). The key path is only passed through; it is never stored.
-sign release_key:
+# Sign dist/SHA256SUMS with the offline RELEASE key (never the catalog key).
+# The key path is only passed through; it is never stored.
+# Pass the path, or set TENSORSEED_RELEASE_KEY (default: $HOME/.tensorseed-release/tensorseed-release.key).
+sign release_key="":
     #!/usr/bin/env bash
     set -euo pipefail
+    key="{{ release_key }}"
+    if [ -z "$key" ]; then
+        key="${TENSORSEED_RELEASE_KEY:-$HOME/.tensorseed-release/tensorseed-release.key}"
+    fi
     sums="{{ dist_dir }}/SHA256SUMS"
     [ -f "$sums" ] || { echo "$sums not found; run just dist first" >&2; exit 1; }
     tmp="$sums.minisig.tmp"
     trap 'rm -f "$tmp"' EXIT
-    minisign -S -s "{{ release_key }}" -m "$sums" -x "$tmp" -t "tensorseed {{ version }} release SHA256SUMS"
+    minisign -S -s "$key" -m "$sums" -x "$tmp" -t "tensorseed {{ version }} release SHA256SUMS"
     # The key id is bytes 2..10 of the signature line, shown reversed in hex.
     kid="$(sed -n 2p "$tmp" | python3 -c 'import sys, base64; print(base64.b64decode(sys.stdin.read().strip())[2:10][::-1].hex().upper())')"
     if [ "$kid" = "{{ catalog_key_id }}" ]; then
-        echo "refusing: {{ release_key }} is the catalog publisher key ({{ catalog_key_id }}); sign releases with the release key" >&2
+        echo "refusing: $key is the catalog publisher key ({{ catalog_key_id }}); sign releases with the release key" >&2
         exit 1
     fi
     mv "$tmp" "$sums.minisig"

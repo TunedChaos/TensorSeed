@@ -76,7 +76,7 @@ just dist                    # all targets, source archives, .deb/.rpm, and SHA2
 just dist-packages           # .deb and .rpm from the musl binaries (needs nfpm)
 just generate-docs           # shell completions and man pages into target/shell-docs
 just dist-src v0.3.2         # source only: dist/tensorseed-<version>-src.tar.gz and .zip from that ref
-just sign ~/.tensorseed-release/tensorseed-release.key   # release key only, see RELEASE-KEY.md
+just sign                 # release key only; pass a path or set TENSORSEED_RELEASE_KEY, see RELEASE-KEY.md
 just verify-dist             # uses keys/tensorseed-release.pub
 ```
 

@@ -124,21 +124,28 @@ sha256sum -c SHA256SUMS
 Sign `SHA256SUMS` with the release key. The easiest way is to copy the
 artifact into `dist/` of the tagged checkout and use `just sign`, which
 refuses the catalog publisher key and writes the trusted comment
-`tensorseed <version> release SHA256SUMS`:
+`tensorseed <version> release SHA256SUMS`. Pass the path to your
+release key, or set `TENSORSEED_RELEASE_KEY`. If neither is set,
+`just sign` uses `~/.tensorseed-release/tensorseed-release.key`. The
+key can live on removable encrypted storage.
 
 ```fish
 cd /path/to/TensorSeed
 git checkout $tag
 mkdir -p dist
 cp ~/releases/$ver/SHA256SUMS ~/releases/$ver/tensorseed-* ~/releases/$ver/tensorseed_* ~/releases/$ver/Tensorseed.Desktop_* ~/releases/$ver/Tensorseed.Desktop-* dist/
-just sign ~/.tensorseed-release/tensorseed-release.key
+just sign
+# or: just sign /path/to/tensorseed-release.key
 just verify-dist
 cp dist/SHA256SUMS.minisig ~/releases/$ver/
 ```
 
 Then sign each Desktop installer that the in-app updater may download.
 `pnpm --dir desktop tauri signer sign` writes a `.sig` next to the file
-and binds it to this version. Pass an absolute path (`$PWD/$f`):
+and binds it to this version. Pass the path to your updater key in
+`TENSORSEED_UPDATER_KEY`, or use the default
+`~/.tauri/tensorseed-desktop-updater.key`. The key can live on
+removable encrypted storage. Pass an absolute path (`$PWD/$f`):
 `pnpm --dir` runs the signer from `desktop/`, so a bare file name is
 looked up there rather than in the releases folder. Sign the exact files
 from the artifact; rebuilding them changes the bytes and breaks the
@@ -146,6 +153,7 @@ signature.
 
 ```fish
 cd ~/releases/$ver
+set -q TENSORSEED_UPDATER_KEY; or set TENSORSEED_UPDATER_KEY ~/.tauri/tensorseed-desktop-updater.key
 read -s -P 'updater key password: ' -x TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 for f in \
     Tensorseed.Desktop_{$ver}_amd64.AppImage \
@@ -154,7 +162,7 @@ for f in \
     Tensorseed.Desktop_{$ver}_arm64-setup.exe \
     Tensorseed.Desktop_{$ver}_arm64_en-US.msi
     pnpm --dir /path/to/TensorSeed/desktop tauri signer sign \
-        -f ~/.tauri/tensorseed-desktop-updater.key --app-version $ver $PWD/$f
+        -f $TENSORSEED_UPDATER_KEY --app-version $ver $PWD/$f
 end
 set -e TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 ```
