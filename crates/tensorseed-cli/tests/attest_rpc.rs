@@ -55,14 +55,29 @@ fn evergreen() -> ServedClaim {
 }
 
 fn run(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_tensorseed"))
-        .args(args)
+    let mut c = Command::new(env!("CARGO_BIN_EXE_tensorseed"));
+    // An empty environment: no configuration, no keys, no proxy variables.
+    c.args(args)
         .env_clear()
         .env("HOME", home)
         .env("XDG_CONFIG_HOME", home.join("cfg"))
-        .env("XDG_DATA_HOME", home.join("data"))
-        .output()
-        .unwrap()
+        .env("XDG_DATA_HOME", home.join("data"));
+    // Windows needs `SystemRoot` (and `windir`) to start Winsock. Without
+    // them every socket call fails, so the client reports "could not
+    // connect" even to a listener on 127.0.0.1. Keep them, and point the
+    // per-user folders at the empty home.
+    #[cfg(windows)]
+    {
+        for k in ["SystemRoot", "windir"] {
+            if let Some(v) = std::env::var_os(k) {
+                c.env(k, v);
+            }
+        }
+        c.env("USERPROFILE", home)
+            .env("APPDATA", home.join("cfg"))
+            .env("LOCALAPPDATA", home.join("data"));
+    }
+    c.output().unwrap()
 }
 
 fn code(o: &Output) -> i32 {
