@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright 2026 Tuned Chaos
 
-//! A read-only JSON-RPC client for `check-attestation --rpc`.
+//! A read-only JSON-RPC client for `check-attestation --rpc` (EVM nodes for
+//! EAS targets, Solana nodes for `sas` targets).
 //!
 //! This is the only place in Tensorseed that talks to a chain node, and it
 //! is built to be unable to do more than read:
@@ -45,17 +46,23 @@ pub enum Method {
     Call,
     /// `eth_getTransactionReceipt`
     GetTransactionReceipt,
+    /// Solana `getGenesisHash` (which cluster the node is on)
+    SolanaGenesisHash,
+    /// Solana `getMultipleAccounts` (account data at one slot)
+    SolanaMultipleAccounts,
 }
 
 impl Method {
     /// Every method, for the allowlist test.
     #[cfg(test)]
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::ChainId,
         Self::GetBlockByNumber,
         Self::GetCode,
         Self::Call,
         Self::GetTransactionReceipt,
+        Self::SolanaGenesisHash,
+        Self::SolanaMultipleAccounts,
     ];
 
     /// The method name on the wire.
@@ -67,6 +74,8 @@ impl Method {
             Self::GetCode => "eth_getCode",
             Self::Call => "eth_call",
             Self::GetTransactionReceipt => "eth_getTransactionReceipt",
+            Self::SolanaGenesisHash => "getGenesisHash",
+            Self::SolanaMultipleAccounts => "getMultipleAccounts",
         }
     }
 }
@@ -315,19 +324,31 @@ mod tests {
                 "eth_getBlockByNumber",
                 "eth_getCode",
                 "eth_call",
-                "eth_getTransactionReceipt"
+                "eth_getTransactionReceipt",
+                "getGenesisHash",
+                "getMultipleAccounts"
             ]
         );
-        // Nothing that signs, sends, or subscribes.
-        for n in names {
-            for banned in ["send", "sign", "subscribe", "personal", "accounts"] {
+        // Nothing that signs, sends, simulates, airdrops, or subscribes.
+        for n in &names {
+            for banned in [
+                "send",
+                "sign",
+                "subscribe",
+                "personal",
+                "simulate",
+                "airdrop",
+                "request",
+            ] {
                 assert!(!n.to_ascii_lowercase().contains(banned), "{n}");
             }
         }
+        // The one EVM method with "accounts" in it would list wallet keys.
+        assert!(!names.contains(&"eth_accounts"));
         // The only place a method name is written is Method::name.
         let src = include_str!("rpc.rs");
         let body = src.split("#[cfg(test)]\nmod tests").next().unwrap();
-        let wire = body.matches("\"eth_").count();
+        let wire = body.matches("\"eth_").count() + body.matches("\"get").count();
         assert_eq!(
             wire,
             Method::ALL.len(),

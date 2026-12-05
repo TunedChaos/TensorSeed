@@ -1195,9 +1195,9 @@ pub struct AttestServingArgs {
     #[arg(value_name = "CLAIM", required_unless_present_any = ["list_targets", "register_schema"])]
     pub claim: Option<PathBuf>,
     /// Where to publish: `eas:base`, `eas:base-sepolia`, `eas:robinhood-3p`,
-    /// `eas` (with
-    /// `--chain-id`, `--eas`, and `--schema-registry`), or `json`. See
-    /// `--list-targets`.
+    /// `eas` (with `--chain-id`, `--eas`, and `--schema-registry`),
+    /// `sas:mainnet` or `sas:devnet` (Solana Attestation Service, for a
+    /// solana wallet), or `json`. See `--list-targets`.
     #[arg(
         long,
         short = 't',
@@ -1208,14 +1208,27 @@ pub struct AttestServingArgs {
     /// List the targets and the wallet kinds each accepts, then exit.
     #[arg(long, conflicts_with_all = ["revoke", "register_schema"])]
     pub list_targets: bool,
-    /// Print the plan to revoke this attestation (its UID, 0x and 64 hex)
-    /// instead of making one. Allowed for an expired or revoked claim.
-    #[arg(long, value_name = "UID", conflicts_with = "register_schema")]
+    /// Print the plan to revoke an attestation of the claim instead of
+    /// making one. EAS: give its UID (0x and 64 hex). sas: the address is
+    /// derived from the claim, so the value may be left out (put the claim
+    /// before `--revoke`). Allowed for an expired or revoked claim.
+    #[arg(
+        long,
+        value_name = "UID|ADDRESS",
+        num_args = 0..=1,
+        default_missing_value = "",
+        conflicts_with = "register_schema"
+    )]
     pub revoke: Option<String>,
-    /// Print the one-time schema registration for the target (needs no
-    /// claim). Any wallet may send it.
+    /// Print the one-time setup for the target (needs no claim). EAS: the
+    /// schema registration, which any wallet may send. sas: the
+    /// credential and schema for your wallet, which needs `--authority`.
     #[arg(long)]
     pub register_schema: bool,
+    /// For a sas `--register-schema`: the solana wallet that will sign your
+    /// claims (base58, or `solana:` and base58). It owns the credential.
+    #[arg(long, value_name = "WALLET", requires = "register_schema")]
+    pub authority: Option<String>,
     /// Write the plan JSON to this file (it must not exist) instead of
     /// printing text.
     #[arg(long, short = 'o', value_name = "PATH")]
@@ -1248,13 +1261,15 @@ pub struct CheckAttestationArgs {
     #[arg(value_name = "CLAIM")]
     pub claim: PathBuf,
     /// The target the attestation was made for (`eas:base`,
-    /// `eas:robinhood-3p`, `eas` with `--chain-id` and `--eas`, or `json`).
+    /// `eas:robinhood-3p`, `eas` with `--chain-id` and `--eas`,
+    /// `sas:mainnet`, `sas:devnet`, or `json`).
     #[arg(long, short = 't', value_name = "TARGET")]
     pub target: String,
     /// A saved copy of the attestation (JSON file). Repeat it to include
     /// the seller's other attestations, so a second live one for the same
-    /// endpoint and model id is reported. Without it, read the attestation
-    /// from a node with `--rpc` and `--uid` or `--tx`.
+    /// endpoint and model id is reported. For sas, the copy holds the
+    /// credential, schema, and attestation accounts. Without it, read the
+    /// attestation from a node with `--rpc`.
     #[arg(
         long,
         required_unless_present = "rpc",
@@ -1262,12 +1277,13 @@ pub struct CheckAttestationArgs {
         value_name = "FILE"
     )]
     pub attestation: Vec<PathBuf>,
-    /// Read the attestation from this JSON-RPC node instead of a file (EAS
-    /// targets only; repeat it to require that independent nodes agree).
-    /// It must be https, or http to this machine. The URL may hold a
-    /// provider key; Tensorseed never prints it, and sends only read
-    /// requests. Needs `--uid` or `--tx`.
-    #[arg(long, value_name = "URL", requires = "chain_ref")]
+    /// Read the attestation from this JSON-RPC node instead of a file
+    /// (repeat it to require that independent nodes agree). It must be
+    /// https, or http to this machine. The URL may hold a provider key;
+    /// Tensorseed never prints it, and sends only read requests. EAS needs
+    /// `--uid` or `--tx`; for sas the addresses come from the claim and
+    /// everything is read at the finalized commitment.
+    #[arg(long, value_name = "URL")]
     pub rpc: Vec<String>,
     /// With `--rpc`: the attestation UID (0x and 64 hex).
     #[arg(long, value_name = "UID", requires = "rpc")]
@@ -1277,7 +1293,8 @@ pub struct CheckAttestationArgs {
     #[arg(long, value_name = "HASH", requires = "rpc")]
     pub tx: Option<String>,
     /// With `--rpc`: the block to read at. `finalized` (the default) is
-    /// final on the chain; `safe` and `latest` are quicker, but not final.
+    /// final on the chain; `safe` and `latest` are quicker, but not final
+    /// (EAS only; sas always reads `finalized`).
     #[arg(
         long,
         value_name = "TAG",

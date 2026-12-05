@@ -91,6 +91,12 @@ pub async fn attest_serving(args: &crate::cli::AttestServingArgs) -> anyhow::Res
     }
     let target = args.target.as_deref().context("--target is required")?;
     let (enc, mut opts) = encoder_for(target)?;
+    if args.authority.is_some() && enc.id() != "sas" {
+        bail!(
+            "--authority is for sas targets; an EAS schema registration can be sent by any wallet"
+        );
+    }
+    opts.authority.clone_from(&args.authority);
     opts.chain_id = args.chain_id;
     opts.eas.clone_from(&args.eas);
     opts.schema_registry.clone_from(&args.schema_registry);
@@ -102,10 +108,21 @@ pub async fn attest_serving(args: &crate::cli::AttestServingArgs) -> anyhow::Res
         // the claim is read for its wallet only.
         let claim = load_claim(args.claim.as_deref().context("a claim file is required")?)?;
         opts.attester.clone_from(&claim.seller_wallet);
-        if opts.attester.is_none() {
+        let Some(wallet) = opts.attester.clone() else {
             bail!("the claim has no seller_wallet, so no wallet made an attestation of it");
-        }
-        enc.revoke_plan(uid, &opts)?
+        };
+        let uid = if !uid.trim().is_empty() {
+            uid.clone()
+        } else if enc.id() == "sas" {
+            // The attestation address is derived from the claim.
+            let a = tensorseed_attest::sas::addresses(&wallet, Some(&claim.claim_sha256))?;
+            tensorseed_attest::sas::encode_address(
+                &a.attestation.context("no attestation address")?,
+            )
+        } else {
+            bail!("--revoke needs the attestation UID for an EAS target (0x and 64 hex)");
+        };
+        enc.revoke_plan(&uid, &opts)?
     } else {
         let claim = load_claim(args.claim.as_deref().context("a claim file is required")?)?;
         let now = crate::signing::now_unix();
@@ -164,7 +181,16 @@ fn print_text(p: &AttestationPlan) {
     if let Some(c) = &p.chain {
         println!("chain      {} (id {})", c.name, c.id);
     }
+    if let Some(c) = &p.cluster {
+        println!(
+            "cluster    solana {} (genesis hash {})",
+            c.name, c.genesis_hash
+        );
+    }
     match (&p.action, &p.from) {
+        (PlanAction::RegisterSchema, Some(f)) if p.instructions.is_some() => {
+            println!("send from  {f} (it signs and pays the rent)")
+        }
         (PlanAction::RegisterSchema, _) => {
             println!("send from  any wallet of yours (it pays the gas)")
         }
@@ -179,6 +205,22 @@ fn print_text(p: &AttestationPlan) {
     }
     if let Some(d) = &p.calldata {
         println!("calldata   {d}");
+    }
+    if let Some(ixs) = &p.instructions {
+        println!("\ninstructions (one transaction, in this order)");
+        for (i, ix) in ixs.iter().enumerate() {
+            println!("  {}. {} (program {})", i + 1, ix.name, ix.program_id);
+            for a in &ix.accounts {
+                let role = match (a.signer, a.writable) {
+                    (true, true) => "signer, writable",
+                    (true, false) => "signer",
+                    (false, true) => "writable",
+                    (false, false) => "read only",
+                };
+                println!("       {:<20} {} ({role})", a.name, a.pubkey);
+            }
+            println!("       data (base64)        {}", ix.data_base64);
+        }
     }
     if let Some(u) = &p.schema_uid {
         println!("schema uid {u}");
@@ -211,25 +253,57 @@ fn print_text(p: &AttestationPlan) {
     }
 }
 
-/// Read the attestation named by `--uid` or `--tx` from the `--rpc` nodes.
+/// Read the attestation from the `--rpc` nodes: for EAS the one named by
+/// `--uid` or `--tx`, for sas the accounts derived from the claim.
 async fn read_chain(
     args: &crate::cli::CheckAttestationArgs,
     mut opts: tensorseed_attest::EncodeOptions,
+    claim: &ServedClaim,
 ) -> anyhow::Result<crate::attest_rpc::ChainResult> {
+    let endpoints = || {
+        args.rpc
+            .iter()
+            .map(|s| crate::rpc::Endpoint::parse(s))
+            .collect::<anyhow::Result<Vec<_>>>()
+    };
+    if let Some(name) = args.target.strip_prefix("sas:") {
+        if args.uid.is_some() || args.tx.is_some() {
+            bail!("--uid and --tx are for EAS targets; for sas the addresses come from the claim");
+        }
+        if args.chain_id.is_some() || args.eas.is_some() {
+            bail!("--chain-id and --eas are for EAS targets, not sas");
+        }
+        if args.rpc_block != "finalized" {
+            bail!("a sas target is always read at the finalized commitment; leave out --rpc-block");
+        }
+        let cluster = tensorseed_attest::sas::cluster(name)?;
+        let wallet = claim
+            .seller_wallet
+            .as_deref()
+            .context("the claim has no seller_wallet, so there is no attestation to read")?;
+        let addresses = tensorseed_attest::sas::addresses(wallet, Some(&claim.claim_sha256))?;
+        let endpoints = endpoints()?;
+        return crate::attest_rpc::read_sas(&crate::attest_rpc::SasRequest {
+            cluster,
+            endpoints: &endpoints,
+            addresses,
+            code_sha256: tensorseed_attest::sas::PROGRAM_CODE_SHA256,
+        })
+        .await;
+    }
     if !args.target.starts_with("eas") {
         bail!(
-            "--rpc reads an EAS attestation; the {} target has no chain to read",
+            "--rpc reads an EAS or sas attestation; the {} target has no chain to read",
             args.target
         );
+    }
+    if args.uid.is_none() && args.tx.is_none() {
+        bail!("--rpc needs --uid or --tx for an EAS target");
     }
     opts.chain_id = args.chain_id;
     opts.eas.clone_from(&args.eas);
     let target = tensorseed_attest::eas::rpc_target(&opts)?;
-    let endpoints = args
-        .rpc
-        .iter()
-        .map(|s| crate::rpc::Endpoint::parse(s))
-        .collect::<anyhow::Result<Vec<_>>>()?;
+    let endpoints = endpoints()?;
     crate::attest_rpc::read_eas(&crate::attest_rpc::ReadRequest {
         target: &target,
         endpoints: &endpoints,
@@ -255,7 +329,7 @@ pub async fn check_attestation(
         // A problem with the chain read itself (a bad URL, no answer, the
         // wrong chain, nodes that disagree, a transaction that is not
         // final) is not a verdict about the claim: exit 2.
-        match read_chain(args, opts).await {
+        match read_chain(args, opts, &claim).await {
             Ok(r) => {
                 copies.extend(r.copy.clone());
                 chain = Some(r);
@@ -279,7 +353,7 @@ pub async fn check_attestation(
         if c.copy.is_none() {
             for k in &mut rep.checks {
                 if k.name == "attestation" {
-                    k.detail = "not read: the contract check failed".into();
+                    k.detail = "not read: the contract or program check failed".into();
                 }
             }
         }
@@ -305,13 +379,22 @@ fn print_report(r: &AttestationReport, claim: &Path) {
     if let Some(c) = &r.read {
         let from: Vec<&str> = c.endpoints.iter().map(|e| e.endpoint.as_str()).collect();
         let block = c.endpoints.first().map_or(0, |e| e.block);
-        println!(
-            "  read       chain {} contract {} at {} block {block} from {}",
-            c.chain_id,
-            c.contract,
-            c.block_tag,
-            from.join(", ")
-        );
+        if let Some(cl) = &c.cluster {
+            println!(
+                "  read       solana {cl} program {} at {} slot {block} from {}",
+                c.contract,
+                c.block_tag,
+                from.join(", ")
+            );
+        } else {
+            println!(
+                "  read       chain {} contract {} at {} block {block} from {}",
+                c.chain_id,
+                c.contract,
+                c.block_tag,
+                from.join(", ")
+            );
+        }
     }
     println!();
     print_checks(&r.checks);

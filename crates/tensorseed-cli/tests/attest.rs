@@ -152,6 +152,9 @@ fn list_targets_names_every_encoder() {
         "eas:base-sepolia",
         "eas:robinhood-3p",
         "third-party",
+        "sas:mainnet",
+        "sas:devnet",
+        "upgradeable",
         "json",
         "no default",
     ] {
@@ -159,7 +162,7 @@ fn list_targets_names_every_encoder() {
     }
     let o = run(t.path(), &["attest-serving", "--list-targets", "--json"]);
     let v: Value = serde_json::from_slice(&o.stdout).unwrap();
-    assert_eq!(v.as_array().unwrap().len(), 5);
+    assert_eq!(v.as_array().unwrap().len(), 7);
 }
 
 #[test]
