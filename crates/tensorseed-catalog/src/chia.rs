@@ -46,7 +46,8 @@ pub struct ChiaConfig {
     pub ssl_key: PathBuf,
     /// Optional CA certificate (PEM), usually `config/ssl/ca/private_ca.crt`.
     /// When unset, server certificate validation is disabled, which is only
-    /// acceptable because the RPC is bound to localhost.
+    /// accepted for a loopback `rpc_url` (the default). Any other host needs
+    /// this set.
     pub ca_cert: Option<PathBuf>,
     /// Fee per on-chain update in mojos.
     pub fee_mojos: u64,
@@ -87,6 +88,21 @@ const PENDING_ROOT_WAITING: &str = "already have a pending root waiting for conf
 /// DataLayer error text for a changelist that leaves the tree unchanged.
 const NO_CHANGE: &str = "resulted in no change";
 
+/// Whether `url` points at this machine (`localhost` or a loopback address).
+fn is_loopback_url(url: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let Some(host) = u.host_str() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path)
         .map_err(|e| CatalogError::Config(format!("cannot read {}: {e}", path.display())))
@@ -97,9 +113,17 @@ impl ChiaDataLayer {
     ///
     /// # Errors
     ///
-    /// [`CatalogError::Io`] or [`CatalogError::Http`] when the mTLS certificate
-    /// and key cannot be read or loaded.
+    /// [`CatalogError::Config`] when no CA certificate is set and the RPC URL
+    /// is not a loopback address (server certificate checks would be off for
+    /// a remote host), [`CatalogError::Io`] or [`CatalogError::Http`] when the
+    /// mTLS certificate and key cannot be read or loaded.
     pub fn new(cfg: ChiaConfig) -> Result<Self> {
+        if cfg.ca_cert.is_none() && !is_loopback_url(&cfg.rpc_url) {
+            return Err(CatalogError::Config(format!(
+                "chia.ca_cert is required when chia.rpc_url ({}) is not a loopback address; without it the server certificate is not checked",
+                cfg.rpc_url
+            )));
+        }
         let mut pem = read(&cfg.ssl_cert)?;
         pem.push(b'\n');
         pem.extend(read(&cfg.ssl_key)?);
@@ -1488,5 +1512,51 @@ mod tests {
         })
         .unwrap_err();
         assert!(matches!(err, CatalogError::Config(_)));
+    }
+
+    #[test]
+    fn loopback_urls() {
+        for u in [
+            "https://localhost:8562",
+            "https://LOCALHOST:8562/",
+            "https://127.0.0.1:8562",
+            "https://127.1.2.3:8562",
+            "https://[::1]:8562",
+        ] {
+            assert!(is_loopback_url(u), "{u}");
+        }
+        for u in [
+            "https://example.com:8562",
+            "https://localhost.example.com:8562",
+            "https://10.0.0.5:8562",
+            "https://[2001:db8::1]:8562",
+            "https://0.0.0.0:8562",
+            "not a url",
+            "",
+        ] {
+            assert!(!is_loopback_url(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn remote_rpc_without_ca_is_refused_before_reading_keys() {
+        let cfg = |ca_cert: Option<PathBuf>| ChiaConfig {
+            rpc_url: "https://dl.example.com:8562".into(),
+            ssl_cert: "/nonexistent/cert.crt".into(),
+            ssl_key: "/nonexistent/key.key".into(),
+            ca_cert,
+            fee_mojos: 0,
+        };
+        let err = ChiaDataLayer::new(cfg(None)).unwrap_err();
+        assert!(
+            err.to_string().contains("chia.ca_cert is required"),
+            "{err}"
+        );
+        // With a CA set the guard passes and the next failure is the missing file.
+        let err = ChiaDataLayer::new(cfg(Some("/nonexistent/ca.crt".into()))).unwrap_err();
+        assert!(
+            !err.to_string().contains("chia.ca_cert is required"),
+            "{err}"
+        );
     }
 }

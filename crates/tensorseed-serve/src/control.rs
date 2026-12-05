@@ -16,7 +16,7 @@ use std::future::Future;
 use std::net::SocketAddr;
 
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -25,6 +25,10 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::health::{SharedStatus, snapshot};
+
+/// The largest request body the control endpoint reads. An action is a few
+/// dozen bytes; this keeps a misbehaving local client from sending more.
+const MAX_BODY_BYTES: usize = 4096;
 
 /// What a control request asks the daemon to do.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -129,6 +133,7 @@ pub fn router(status: SharedStatus, token: &str, tx: mpsc::Sender<Command>) -> R
     Router::new()
         .route("/control/status", get(self::status))
         .route("/control/action", post(self::action))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn_with_state(c.clone(), auth))
         .with_state(c)
 }
@@ -246,6 +251,19 @@ mod tests {
         assert_eq!(r.status(), 400);
         let v: serde_json::Value = r.json().await.unwrap();
         assert_eq!(v["error"], "no such revision");
+
+        let r = http
+            .post(format!("{base}/action"))
+            .bearer_auth("secret")
+            .header("content-type", "application/json")
+            .body(format!(
+                r#"{{"action": "pause", "name": "{}"}}"#,
+                "x".repeat(MAX_BODY_BYTES)
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 413, "an oversized body is refused");
         let _ = stop.send(());
     }
 }
