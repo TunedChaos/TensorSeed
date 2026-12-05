@@ -21,8 +21,8 @@ importers:
         specifier: link:../ui
         version: link:../ui
       daisyui:
-        specifier: ^5.8.0
-        version: 5.8.0
+        specifier: ^5.8.3
+        version: 5.8.3
       svelte:
         specifier: ^5.57.3
         version: 5.57.3
@@ -35,6 +35,12 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.3.8(jiti@2.7.0)
+
+  ui:
+    dependencies:
+      svelte:
+        specifier: ^5.0.0
+        version: 5.57.3
 
 packages:
 
@@ -430,8 +436,8 @@ packages:
     resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
     engines: {node: '>=6'}
 
-  daisyui@5.8.0:
-    resolution: {integrity: sha512-pIdff0OLXTgCNvbRZlY2W2qjCnJd7DgRLyTpzhHgg+JqMzVDsQoRzJXyDKyPCOUYvTFHlOt97+JCeGyxQav4Zw==}
+  daisyui@5.8.3:
+    resolution: {integrity: sha512-BCMsfKOgxxYWt4tYezGkn9VR/4IUqtnPFRSBvBjavI3n8sfk2t0CE1oGk4yQJSsd5x6beT1oGZt/WUvVeEP40g==}
 
   deepmerge@4.3.1:
     resolution: {integrity: sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==}
@@ -942,7 +948,7 @@ snapshots:
 
   clsx@2.1.1: {}
 
-  daisyui@5.8.0: {}
+  daisyui@5.8.3: {}
 
   deepmerge@4.3.1: {}
 
