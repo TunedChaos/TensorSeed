@@ -50,15 +50,15 @@ Contents:
 
 ## 1. What you can verify, and what you cannot
 
-| Question | Can you check it in 0.4.2? | How |
+| Question | Can you check it in 0.4.3? | How |
 |---|---|---|
 | Is this catalog revision really from the publisher I pinned, and is it the latest one anchored on chain? | Yes | Minisign signatures, the file catalog hash chain, and the Chia anchor ([section 3](#3-trust-catalogs)) |
 | Does the model, revision, and file a seller names exist, with these exact hashes, in a catalog I trust? | Yes | Match the claim's `manifest_sha256` and `files` to the signed manifest ([4.5](#45-match-the-claim-to-a-catalog-you-trust)) |
 | Did the seller (and optionally the seller's wallet) put their name to that claim? | Yes | `claim_sha256` and an optional EIP-191 wallet signature ([4.3](#43-the-canonical-hash-claim_sha256), [4.4](#44-the-wallet-signature)) |
 | Did this specific answer come from the holder of the claim's response key, unmodified? | Yes | Ed25519 signed responses ([section 5](#5-verify-signed-responses)) |
 | Does the live endpoint behave like those weights? | Statistically, on rare challenges | Logprob spot challenges with tolerances ([section 6](#6-run-logprob-spot-challenges)) |
-| Did the seller wallet make a public on-chain statement that matches this claim? | Optional | `check-attestation` against a saved copy, or read from a node you choose with `--rpc` ([4.9](#49-on-chain-attestations-041-optional), 0.4.1 and 0.4.2). It is a statement by the wallet, not proof of which weights are running |
-| Is every request served by those weights, all the time? | No | Nothing short of hardware attestation can show that, and Tensorseed 0.4.2 has none |
+| Did the seller wallet make a public on-chain statement that matches this claim? | Optional | `check-attestation` against a saved copy, or read from a node you choose with `--rpc` ([4.9](#49-on-chain-attestations-041-optional), 0.4.1 to 0.4.3). It is a statement by the wallet, not proof of which weights are running |
+| Is every request served by those weights, all the time? | No | Nothing short of hardware attestation can show that, and Tensorseed 0.4.3 has none |
 | Is the publisher of a catalog honest? | No | A catalog proves what *that* publisher signed. Trust in the files comes from the recorded Hugging Face commit and hashes, which anyone can re-check against the Hub |
 | Is a license safe for your use? | No | The commercial serving mark is derived from the license id only and is **not legal advice** |
 
@@ -1874,7 +1874,7 @@ JavaScript package, pass `now` and `maxSkewSecs` the same way.
 ```toml
 [dependencies]
 anyhow = "1"
-tensorseed-app = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.2" }
+tensorseed-app = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.3" }
 ```
 
 ```rust
@@ -1942,7 +1942,7 @@ revocations:
 ```toml
 [dependencies]
 anyhow = "1"
-tensorseed-verify = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.2" }
+tensorseed-verify = { git = "https://github.com/TunedChaos/TensorSeed", tag = "v0.4.3" }
 ```
 
 ```rust
@@ -2688,7 +2688,7 @@ any label. Claims expire only when you stop accepting them, and a pass
 today says nothing about tomorrow, so downgrade on stale evidence.
 
 None of these tiers proves that every answer came from the claimed
-weights. That needs hardware attestation, which 0.4.2 does not have
+weights. That needs hardware attestation, which 0.4.3 does not have
 ([section 13](#13-planned-not-in-043)).
 
 ## 8. Health checks, `/v1/models`, and upstream keys

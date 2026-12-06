@@ -1,6 +1,6 @@
 {
   "name": "@tensorseed/verify",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Verify Tensorseed served-weights claims, revocations, signed responses, and catalogs in a browser or Node (WebAssembly, no network access of its own).",
   "license": "AGPL-3.0-or-later",
   "author": "Tuned Chaos",

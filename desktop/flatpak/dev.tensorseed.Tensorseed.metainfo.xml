@@ -96,6 +96,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.4.3" date="2026-12-05">
+      <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.3</url>
+      <description>
+        <p>The Solana Attestation Service as an attestation target, and a site deploy fix for pnpm 12:</p>
+        <ul>
+          <li>sas:mainnet and sas:devnet print a plan the seller wallet signs and sends</li>
+          <li>check-attestation --rpc reads the accounts from Solana nodes you choose</li>
+          <li>attest-serving --blockhash adds an unsigned transaction to the plan</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.4.2" date="2026-12-04">
       <url type="details">https://github.com/TunedChaos/TensorSeed/releases/tag/v0.4.2</url>
       <description>

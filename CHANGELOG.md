@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.3 (unreleased)
+## 0.4.3 (2026-12-05)
 
 0.4.3 adds the Solana Attestation Service as an attestation target for
 claims signed by a `solana:` wallet, and fixes the site deploy script for
@@ -89,6 +89,20 @@ pnpm 12.
   version in `Cargo.lock`, before anything is built or uploaded, so a
   missing tool cannot leave one site deployed and the next not. The
   explorer's wasm build names the same version.
+
+### Devnet rehearsal
+
+A rehearsal against the live Solana devnet SAS program passed on
+2026-12-05: register, attest, check (including `--strict-authority`),
+revoke, and check again. Tensorseed never held the wallet key. The
+baseline check failed as expected. After attest, two independent public
+nodes agreed the attestation matched the claim and the program held the
+pinned code. After revoke, the attestation was gone and the credential
+and schema remained. The three transactions finalized:
+
+- Register: `htoLWTBsi47XvW4JqdAWrry6TpbSCWDbTDE52qLvfNiXhxhPUSpf4GaP3vovtkMKnvwoBEd9FnHMXMa5oM8deDF`
+- Attest: `3vbzkFTR1x8gY8VVh3Z6ukBhqCwP6RKNZ2M536H8GKnEwbat5qG84yptmjvwJLk2tkGRN1erWpcvR4KBoVXScUVV`
+- Revoke: `3ry9ZfuKXLnVAEQdvwktyVToEMjQFHwYpaszYAK9F1f5Cpejg9sf6jwTM2zybEV34NPc6PtGuB1osLz5cNRE4qdX`
 
 ## 0.4.2 (2026-12-04)
 
