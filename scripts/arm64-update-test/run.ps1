@@ -34,8 +34,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('nsis', 'msi')][string]$Installer,
     [ValidateSet('dry', 'full')][string]$Mode = 'dry',
-    [string]$OldVersion = '0.4.1',
-    [string]$NewVersion = '0.4.2',
+    [string]$OldVersion = '0.4.2',
+    [string]$NewVersion = '0.4.3',
     [string]$Repo = 'TunedChaos/TensorSeed',
     [string]$Work = (Join-Path ($env:RUNNER_TEMP ?? $env:TEMP) 'update-test'),
     [string]$NewDir,

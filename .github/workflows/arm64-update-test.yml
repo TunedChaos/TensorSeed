@@ -49,11 +49,11 @@ on:
       old_version:
         description: "Previous release to install first"
         type: string
-        default: "0.4.1"
+        default: "0.4.2"
       new_version:
         description: "Version being released"
         type: string
-        default: "0.4.2"
+        default: "0.4.3"
   pull_request:
     paths:
       - ".github/workflows/arm64-update-test.yml"
@@ -79,8 +79,8 @@ jobs:
         installer: [nsis, msi]
     env:
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'dry' }}
-      OLD_VERSION: ${{ inputs.old_version || '0.4.1' }}
-      NEW_VERSION: ${{ inputs.new_version || '0.4.2' }}
+      OLD_VERSION: ${{ inputs.old_version || '0.4.2' }}
+      NEW_VERSION: ${{ inputs.new_version || '0.4.3' }}
       INSTALLER: ${{ matrix.installer }}
       GH_TOKEN: ${{ github.token }}
     steps:
