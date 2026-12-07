@@ -1,0 +1,22 @@
+{
+  "block100000-tx1.bin": { "result": "complete", "bitcoin": [100000], "pending": [] },
+  "block978000-tx0.bin": { "result": "complete", "bitcoin": [978000], "pending": [] },
+  "sha256sums-0.4.3.txt": {
+    "result": "pending",
+    "bitcoin": [],
+    "pending": [
+      "https://alice.btc.calendar.opentimestamps.org",
+      "https://bob.btc.calendar.opentimestamps.org",
+      "https://finney.calendar.eternitywall.com"
+    ]
+  },
+  "fixture-1.txt": {
+    "result": "pending",
+    "bitcoin": [],
+    "pending": [
+      "https://alice.btc.calendar.opentimestamps.org",
+      "https://bob.btc.calendar.opentimestamps.org",
+      "https://finney.calendar.eternitywall.com"
+    ]
+  }
+}
