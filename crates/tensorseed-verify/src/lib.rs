@@ -34,6 +34,7 @@
 //! - [`claim_check`]: every claim check, as a `ts.claim-check/1` report.
 //! - [`serving_record`]: the neutral `ts.serving-record/1` that
 //!   attestation encoders turn into a chain specific payload (0.4.1).
+//! - [`ots`]: OpenTimestamps proofs and Bitcoin header checks (0.4.4).
 //! - [`wallet`]: the closed registry of seller wallet kinds and their
 //!   signature checks.
 
@@ -49,6 +50,7 @@ pub mod follow_list;
 pub mod manifest;
 pub mod minisign;
 pub mod mirrors;
+pub mod ots;
 pub mod receipt;
 pub mod response;
 pub mod revocation;

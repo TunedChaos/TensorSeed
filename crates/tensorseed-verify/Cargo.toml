@@ -28,9 +28,12 @@ getrandom = { workspace = true, optional = true }
 hex.workspace = true
 # No `std`: it would pull in OS randomness, which wasm32 lacks.
 k256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
+# OpenTimestamps operations (ots): RIPEMD-160 and SHA-1 appear inside real proofs.
+ripemd.workspace = true
 scrypt = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 sha3.workspace = true
 tensorseed-core = { workspace = true, default-features = false }
