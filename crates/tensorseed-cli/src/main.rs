@@ -20,6 +20,7 @@ mod inference;
 mod keys;
 mod mirrors;
 mod models_check;
+mod ots_cmd;
 mod rpc;
 mod serve;
 mod signing;
@@ -200,6 +201,9 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             Ok(skew) => signing::verify_response(args, skew).await,
             Err(e) => usage_error(&e),
         }),
+        Command::Ots(cmd) => Ok(ots_cmd::run(cmd, &load)
+            .await
+            .unwrap_or_else(|e| usage_error(&e))),
         Command::Show {
             repo,
             repo_type,
