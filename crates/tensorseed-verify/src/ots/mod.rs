@@ -20,8 +20,17 @@ pub mod header;
 mod proof;
 pub mod verify;
 
+pub use header::{
+    BlockHeader, FloorStatus, HeaderError, MAX_EXTENSION_PERIODS, POW_LIMIT_BITS, check_chain,
+    check_floor, table_last_height, target_from_bits,
+};
 pub use proof::{
     Attestation, BITCOIN_TAG, DetachedProof, Item, Leaf, MAGIC, MAX_DEPTH, MAX_FORKS,
     MAX_MSG_BYTES, MAX_NODES, MAX_OPERAND_BYTES, MAX_PAYLOAD_BYTES, MAX_PROOF_BYTES, MAX_URI_BYTES,
     Op, OtsError, PENDING_TAG, Timestamp,
+};
+pub use verify::{
+    AttestationEntry, BitcoinMatch, Check, DEFAULT_MIN_DEPTH, DEFAULT_MIN_SOURCES,
+    OTS_CHECK_SCHEMA, OtsReport, OtsResult, OtsSubject, SourceHeaders, Status, VerifyOptions,
+    required_heights, verify_bytes, verify_proof,
 };

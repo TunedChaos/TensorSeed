@@ -374,3 +374,81 @@ fn pending_leaves_carry_commitments() {
         assert!(!l.msg.is_empty() && l.msg.len() <= 64);
     }
 }
+
+#[test]
+fn subtree_parse_merge_and_stamped_round_trip() {
+    use tensorseed_verify::ots::{Item, Op, Timestamp};
+
+    let digest = [0x11u8; 32];
+    let nonce = [0x22u8; 16];
+    let step1 = Op::Append(nonce.to_vec()).apply(&digest).unwrap();
+    let commitment = Op::Sha256.apply(&step1).unwrap();
+
+    // Two calendar subtrees sharing a common op prefix and ending in different pending URIs.
+    let mut sub1_bytes = vec![0xf0];
+    sub1_bytes.extend(varbytes(&[0xaa, 0xbb]));
+    sub1_bytes.push(0x08);
+    sub1_bytes.extend(pending_leaf(
+        "https://alice.btc.calendar.opentimestamps.org",
+    ));
+    let sub1 = Timestamp::parse_subtree(&commitment, &sub1_bytes).unwrap();
+    assert_eq!(sub1.to_subtree_bytes(), sub1_bytes);
+
+    let mut sub2_bytes = vec![0xf0];
+    sub2_bytes.extend(varbytes(&[0xaa, 0xbb]));
+    sub2_bytes.push(0x08);
+    sub2_bytes.extend(pending_leaf("https://bob.btc.calendar.opentimestamps.org"));
+    let sub2 = Timestamp::parse_subtree(&commitment, &sub2_bytes).unwrap();
+
+    // Trailing bytes and empty messages are refused.
+    let mut trailing = sub1_bytes.clone();
+    trailing.push(0x00);
+    assert!(matches!(
+        Timestamp::parse_subtree(&commitment, &trailing).unwrap_err(),
+        OtsError::Trailing
+    ));
+    assert!(Timestamp::parse_subtree(&[], &sub1_bytes).is_err());
+
+    // Merging mismatched messages is refused.
+    let mut wrong = sub1.clone();
+    let other_sub = Timestamp::parse_subtree(&[0x99u8; 32], &sub2_bytes).unwrap();
+    assert!(wrong.merge(other_sub).is_err());
+
+    // Building a stamped proof merges shared prefixes cleanly and round-trips.
+    let proof = DetachedProof::new_stamped(digest, nonce, vec![sub1.clone(), sub2]).unwrap();
+    assert_eq!(parse(&proof.to_bytes()).unwrap(), proof);
+    assert_eq!(proof.file_digest, digest);
+    assert_eq!(proof.pending_to_upgrade().len(), 2);
+    assert!(proof.bitcoin_heights().is_empty());
+
+    // Verify top-level structure is Append(nonce) -> Sha256 -> ...
+    assert_eq!(proof.timestamp.items.len(), 1);
+    let Item::Op(Op::Append(n), next) = &proof.timestamp.items[0] else {
+        panic!("expected Append");
+    };
+    assert_eq!(n.as_slice(), &nonce);
+    assert!(matches!(next.items[0], Item::Op(Op::Sha256, _)));
+}
+
+#[test]
+fn merge_upgrade_replaces_one_pending_branch_and_rejects_non_bitcoin() {
+    use tensorseed_verify::ots::Timestamp;
+
+    let mut p = parse(&fixture("sha256sums-0.4.3.txt.ots")).unwrap();
+    let pending = p.pending_to_upgrade();
+    assert_eq!(pending.len(), 3);
+    let (msg0, uri0) = pending[0].clone();
+
+    // Non-Bitcoin upgrade subtree is refused.
+    let bad_sub = Timestamp::parse_subtree(&msg0, &pending_leaf(&uri0)).unwrap();
+    assert!(p.merge_upgrade(&msg0, &uri0, bad_sub).is_err());
+
+    // Valid Bitcoin upgrade subtree replaces only that pending leaf.
+    let good_bytes = bitcoin_leaf(978_000);
+    let good_sub = Timestamp::parse_subtree(&msg0, &good_bytes).unwrap();
+    assert!(p.merge_upgrade(&msg0, &uri0, good_sub).unwrap());
+    assert_eq!(parse(&p.to_bytes()).unwrap(), p);
+    assert_eq!(p.bitcoin_heights(), vec![978_000]);
+    assert_eq!(p.pending_to_upgrade().len(), 2);
+    assert!(p.pending_to_upgrade().iter().all(|(_, u)| u != &uri0));
+}
