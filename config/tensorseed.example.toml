@@ -435,3 +435,18 @@ alt_speed = true                 # follow the [torrent.alt_speed] schedule
 # ready_timeout_secs = 600       # wait this long for /v1/models
 # receipts = "both"              # signed responses: "both" (v1 and the v2 usage receipt), "v1", or "v2"
 # stream_usage = "off"           # "inject" asks the engine for usage on streams (changes the request)
+
+# Bitcoin timestamps via OpenTimestamps (`tensorseed ots`, docs/TIMESTAMPS.md).
+# Keyless: never holds a wallet or key and never broadcasts a transaction.
+[ots]
+header_sources = ["https://mempool.space/api", "https://blockstream.info/api"]
+min_sources = 2
+min_depth = 6
+bitcoin_rpc_env = ""             # optional env var holding your own Bitcoin Core JSON-RPC URL
+calendars = [
+    "https://alice.btc.calendar.opentimestamps.org",
+    "https://bob.btc.calendar.opentimestamps.org",
+    "https://finney.calendar.eternitywall.com",
+]
+min_calendars = 2
+timeout_secs = 10
