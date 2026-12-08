@@ -18,6 +18,8 @@
 pub mod bits;
 pub mod header;
 mod proof;
+mod report;
+mod tree;
 pub mod verify;
 
 pub use header::{

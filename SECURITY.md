@@ -27,9 +27,9 @@ above instead.
 ## Scope
 
 In scope: the `tensorseed` binary and crates in this repository, the signed
-catalog format and its verification, the Chia chain check, the release
-archives and their signatures, and the website and catalog hosting
-configuration in `site/`.
+catalog format and its verification, the Chia chain check, OpenTimestamps
+(`.ots`) proof parsing and Bitcoin header checks, the release archives and
+their signatures, and the website and catalog hosting configuration in `site/`.
 
 Especially interesting: any way to make a client accept bytes, a manifest,
 or a catalog head that the publisher key or the Chia anchor does not

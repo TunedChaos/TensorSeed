@@ -1,6 +1,68 @@
 # Changelog
 
-## Unreleased
+## Unreleased (0.4.4)
+
+0.4.4 adds keyless Bitcoin timestamps via OpenTimestamps (`.ots`), verified
+without running a Bitcoin node, wallet, key, or token, along with the
+`tensorseed ots` CLI, the release `SHA256SUMS.ots` workflow, and a weekly
+read-only release verification workflow. Catalog anchors, WebAssembly exports,
+explorer, site, and Desktop UI integration are deferred to 0.4.5.
+
+**Compatibility first.**
+
+- No existing format changes. Claims, `claim_sha256`, response signatures,
+  receipts, revocation lists, serving records, EAS/SAS plans and reports,
+  signed catalogs, and release minisign signatures are unchanged.
+- Existing commands make no OTS network calls and behave identically to 0.4.3.
+- `tensorseed-verify` stays pure and `wasm32`-compatible (no I/O, no clock, no
+  wallet or signing dependencies). The release `tensorseed_wasm.wasm` grew by
+  2,455 bytes (+2.4 KB, well within the 40 KB budget).
+
+### Added
+
+- In-house bounded OpenTimestamps parser and verifier in
+  `tensorseed_verify::ots` (using `ripemd` 0.1 for RIPEMD-160 operations inside
+  real proofs): enforces hard limits on proof size (64 KiB), SHA-256 file
+  digests only, operand and message length (4096 bytes), 5-byte varuints,
+  nesting depth (256), node count (4096), fork count (64), no repeated items
+  in one node, exact attestation payload lengths, and no trailing bytes.
+- Bitcoin block header authentication (`tensorseed_verify::ots::header`,
+  `bits`, `verify`): double-SHA-256 proof-of-work verification, `prev_hash`
+  chain linkage across 6 confirmations (attested block plus 5 following
+  blocks), an embedded difficulty floor table covering 486 periods (generated
+  and checked by `scripts/vectors/ots-table.mjs`), multi-source byte-for-byte
+  agreement, and `ts.ots-check/1` report assembly.
+- OpenTimestamps network clients in `tensorseed_catalog::ots`: Esplora header
+  client (defaulting to `mempool.space` and `blockstream.info`), read-only
+  Bitcoin Core JSON-RPC client (`getblockhash` and `getblockheader` only), and
+  calendar submit/upgrade client with strict allowlisting, no redirects, and
+  bounded streaming reads.
+- `[ots]` configuration section (`header_sources`, `min_sources`, `min_depth`,
+  `bitcoin_rpc_env`, `calendars`, `min_calendars`, `timeout_secs`), local
+  complete-verification cache (`ots-cache.json`), and CLI commands:
+  - `tensorseed ots info <proof.ots> [--json]` (offline)
+  - `tensorseed ots verify [FILE] [--proof ...] [--digest ...] [--header-source ...] [--min-sources N] [--bitcoin-rpc ...] [--min-depth N] [--upgrade] [--no-cache] [--strict] [--json]`
+  - `tensorseed ots upgrade <proof.ots> [--calendar ...] [--in-place | --out ...]`
+  - `tensorseed ots stamp <file> [--calendar ...] [--min-calendars N] [--out ...]`
+- Release stamping and next-day upgrade steps plus the difficulty-table
+  freshness gate (`pnpm --dir scripts/vectors ots-table --check`) in
+  `docs/RELEASING.md`, a scheduled weekly verification workflow
+  (`.github/workflows/verify-release-ots.yml`), `docs/TIMESTAMPS.md`, a
+  `cargo-fuzz` target under `fuzz/`, and committed mainnet fixtures cross-checked
+  against the Python reference library (`scripts/vectors/ots_crosscheck.py`).
+
+### Security notes
+
+- A Bitcoin timestamp only proves that exact bytes existed before about the
+  attested block's header time (within roughly two hours). It does not prove
+  authorship, uniqueness, or freshness, and pending proofs never pass
+  (exiting 2 by default and 1 under `--strict`).
+- Calendar upgrades only contact explicitly configured calendars or the
+  built-in public calendar suffixes over HTTPS on port 443 with redirects
+  disabled; private IPs, remote HTTP URLs, and unlisted hosts in untrusted
+  `.ots` proofs are never contacted.
+- Paths, queries, and credentials in `--header-source` and `--bitcoin-rpc`
+  URLs are redacted to `scheme://host[:port]` in logs, errors, and reports.
 
 ### Fixed
 

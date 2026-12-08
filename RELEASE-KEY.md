@@ -83,6 +83,19 @@ release you downloaded. From a checkout, `just verify-dist` does both
 steps for everything in `dist/`, using [keys/tensorseed-release.pub](keys/tensorseed-release.pub).
 Pass a `.pub` path or key line to override.
 
+From 0.4.4, releases also attach an OpenTimestamps proof (`SHA256SUMS.ots`)
+covering the exact bytes of `SHA256SUMS`. Once upgraded (about a day after
+publishing), you can verify that `SHA256SUMS` existed before its Bitcoin block
+time without a Bitcoin node or key:
+
+```sh
+tensorseed ots verify SHA256SUMS --strict
+```
+
+See [docs/TIMESTAMPS.md](docs/TIMESTAMPS.md) for what a Bitcoin timestamp
+proves (and does not prove), how header checks work, and how to use your own
+Bitcoin Core node.
+
 ## Creating the release key (maintainers)
 
 Create it on the offline machine that will keep it, never on a server, CI

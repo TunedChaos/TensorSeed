@@ -13,9 +13,10 @@ members = [
     "crates/tensorseed-cli",
     "crates/tensorseed-attest",
 ]
-# Tensorseed Desktop builds on its own (Tauri and webview libraries stay out
-# of CLI, explorer, and release builds).
-exclude = ["desktop/src-tauri"]
+# Tensorseed Desktop and cargo-fuzz targets build on their own (Tauri,
+# webview libraries, and nightly libfuzzer stay out of CLI, explorer, and
+# release builds).
+exclude = ["desktop/src-tauri", "fuzz"]
 
 [workspace.package]
 version = "0.4.3"

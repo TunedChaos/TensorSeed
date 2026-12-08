@@ -155,7 +155,7 @@ fn save_cache(path: &Path, cache: &CacheFile) {
     }
 }
 
-/// Parameters for [`verify`].
+/// Parameters for [`verify()`].
 #[derive(Debug, Clone)]
 pub struct VerifyRequest {
     /// Expected SHA-256 of the stamped file.
