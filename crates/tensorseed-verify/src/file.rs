@@ -305,6 +305,40 @@ impl ChainState {
         file: &SignedFile,
         now_unix: u64,
     ) -> Result<HeadStatus> {
+        self.check_head_inner(pk, file, now_unix, false)
+            .map(|(status, _)| status)
+    }
+
+    /// Publisher recovery check: like [`Self::check_head`], but an expired
+    /// head is accepted when, and only when, it has the same revision and
+    /// root as this state ([`HeadStatus::UpToDate`]). It lets a publisher
+    /// re-sign its own head after the published one lapsed. The signature,
+    /// catalog, rollback, and fork checks are unchanged, and an expired head
+    /// that is ahead of this state is still refused, so nothing new is ever
+    /// adopted from an expired head. Clients never call this.
+    ///
+    /// Returns the status and, when the head had expired, its expiry.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::check_head`], except that expiry alone is not
+    /// an error for a head equal to this state.
+    pub fn check_head_allow_expired(
+        &self,
+        pk: &PublicKey,
+        file: &SignedFile,
+        now_unix: u64,
+    ) -> Result<(HeadStatus, Option<u64>)> {
+        self.check_head_inner(pk, file, now_unix, true)
+    }
+
+    fn check_head_inner(
+        &self,
+        pk: &PublicKey,
+        file: &SignedFile,
+        now_unix: u64,
+        allow_expired: bool,
+    ) -> Result<(HeadStatus, Option<u64>)> {
         let head: Head = verify_artifact(pk, file, ArtifactKind::Head, |h: &Head| {
             (h.catalog.as_str(), h.revision, h.root.as_str())
         })?;
@@ -317,11 +351,15 @@ impl ChainState {
                 head.catalog, self.catalog
             )));
         }
-        if head.expires_unix <= now_unix {
-            return Err(chain_err(format!(
+        let expired = head.expires_unix <= now_unix;
+        let expired_err = || {
+            chain_err(format!(
                 "head for revision {} expired at {} (possible freeze attack)",
                 head.revision, head.expires_unix
-            )));
+            ))
+        };
+        if expired && !allow_expired {
+            return Err(expired_err());
         }
         if head.revision < self.revision {
             return Err(CatalogError::Rollback {
@@ -335,11 +373,18 @@ impl ChainState {
                     revision: head.revision,
                 });
             }
-            return Ok(HeadStatus::UpToDate);
+            return Ok((HeadStatus::UpToDate, expired.then_some(head.expires_unix)));
         }
-        Ok(HeadStatus::Behind {
-            target: head.revision,
-        })
+        if expired {
+            // Never adopt anything newer from an expired head.
+            return Err(expired_err());
+        }
+        Ok((
+            HeadStatus::Behind {
+                target: head.revision,
+            },
+            None,
+        ))
     }
 
     /// Verify and apply the next delta. Every entry signature, the state
@@ -694,6 +739,87 @@ mod tests {
         assert!(matches!(
             sub.check_head(&pk, &head, 100),
             Err(CatalogError::Chain(_))
+        ));
+    }
+
+    #[test]
+    fn allow_expired_accepts_only_an_expired_head_equal_to_local_state() {
+        let sk = test_key(9);
+        let pk = sk.public_key();
+        let (publisher, deltas) = publish(&sk, 2);
+        let mut sub = ChainState::empty(CAT).unwrap();
+        sub.apply_delta(&pk, &deltas[0]).unwrap();
+        sub.apply_delta(&pk, &deltas[1]).unwrap();
+        assert_eq!(sub.revision, 2);
+        let expired = publisher.build_head(&sk, None, 100).unwrap();
+        // Accepted: same revision and root, only the expiry is ignored.
+        assert_eq!(
+            sub.check_head_allow_expired(&pk, &expired, 200).unwrap(),
+            (HeadStatus::UpToDate, Some(100))
+        );
+        // The strict check still refuses it.
+        assert!(matches!(
+            sub.check_head(&pk, &expired, 200),
+            Err(CatalogError::Chain(_))
+        ));
+        // A fresh head is not reported as expired.
+        assert_eq!(
+            sub.check_head_allow_expired(&pk, &expired, 50).unwrap(),
+            (HeadStatus::UpToDate, None)
+        );
+    }
+
+    #[test]
+    fn allow_expired_still_refuses_every_other_mismatch() {
+        let sk = test_key(9);
+        let pk = sk.public_key();
+        let (publisher, deltas) = publish(&sk, 2);
+        let mut at1 = ChainState::empty(CAT).unwrap();
+        at1.apply_delta(&pk, &deltas[0]).unwrap();
+        let mut at2 = at1.clone();
+        at2.apply_delta(&pk, &deltas[1]).unwrap();
+        let head2 = publisher.build_head(&sk, None, 100).unwrap();
+
+        // Ahead of local state: nothing is adopted from an expired head.
+        assert!(matches!(
+            at1.check_head_allow_expired(&pk, &head2, 200),
+            Err(CatalogError::Chain(_))
+        ));
+        // Rollback: the head is older than local state.
+        let head1 = at1.build_head(&sk, None, 100).unwrap();
+        assert!(matches!(
+            at2.check_head_allow_expired(&pk, &head1, 200),
+            Err(CatalogError::Rollback {
+                seen: 2,
+                offered: 1
+            })
+        ));
+        // Wrong key.
+        let other = test_key(10).public_key();
+        assert!(matches!(
+            at2.check_head_allow_expired(&other, &head2, 200),
+            Err(CatalogError::Signature(_))
+        ));
+        // Tampered head body.
+        let mut bad = head2.clone();
+        bad.body = String::from_utf8(bad.body)
+            .unwrap()
+            .replace("\"expires_unix\":100", "\"expires_unix\":999999")
+            .into_bytes();
+        assert!(matches!(
+            at2.check_head_allow_expired(&pk, &bad, 200),
+            Err(CatalogError::Signature(_))
+        ));
+        // Same revision, different root (fork), even though expired.
+        let forked = ChainState::empty(CAT).unwrap();
+        let f1 = forked
+            .build_delta(&sk, vec![entry(&sk, "ts/v1/catalog", DOC_B)])
+            .unwrap();
+        let mut forked1 = ChainState::empty(CAT).unwrap();
+        forked1.apply_delta(&pk, &f1).unwrap();
+        assert!(matches!(
+            forked1.check_head_allow_expired(&pk, &head1, 200),
+            Err(CatalogError::Fork { revision: 1 })
         ));
     }
 

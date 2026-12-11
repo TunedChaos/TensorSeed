@@ -890,6 +890,86 @@ async fn keygen_create_export_import_on_local_storage() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn resign_head_recovers_an_expired_published_head_only_with_the_flag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let empty = MockServer::start().await;
+    let pw = [("TENSORSEED_KEY_PASSWORD", "correct horse")];
+    let cfg0 = write_config(tmp.path(), &empty.uri(), "", "");
+    let keys = tmp.path().join("keys");
+    let o = run(
+        &cfg0,
+        &[
+            "catalog",
+            "keygen",
+            "--out-dir",
+            keys.to_str().unwrap(),
+            "--name",
+            "pub",
+        ],
+        &pw,
+    )
+    .await;
+    assert_eq!(code(&o), 0);
+    let pubfile = std::fs::read_to_string(keys.join("pub.pub")).unwrap();
+    let pk = pubfile.lines().nth(1).unwrap().trim().to_string();
+    let seck = format!(
+        "publisher_seckey_file = \"{}\"",
+        slash(&keys.join("pub.key"))
+    );
+    let a = tmp.path().join("a");
+    std::fs::create_dir_all(&a).unwrap();
+    let cfg = write_config(&a, &empty.uri(), &pk, &seck);
+    // A one second head lifetime, so the published head lapses at once.
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    std::fs::write(
+        &cfg,
+        text.replace("[file]\n", "[file]\nhead_ttl_secs = 1\n"),
+    )
+    .unwrap();
+    let o = run(&cfg, &["catalog", "create"], &pw).await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    std::thread::sleep(std::time::Duration::from_secs(2));
+
+    // Publish the expired head at the configured base URL.
+    let server = MockServer::start().await;
+    mount_dir(&server, &a.join("publish")).await;
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    std::fs::write(&cfg, text.replace(&empty.uri(), &server.uri())).unwrap();
+    let head_path = a.join("publish/main/head.json");
+    let before = std::fs::read(&head_path).unwrap();
+
+    // Without the flag the publisher refuses, as before.
+    let o = run(&cfg, &["catalog", "resign-head"], &pw).await;
+    assert_eq!(code(&o), 1);
+    assert!(stderr(&o).contains("expired"), "{}", stderr(&o));
+    assert_eq!(
+        std::fs::read(&head_path).unwrap(),
+        before,
+        "nothing written"
+    );
+
+    // With the flag it warns, re-signs, and writes a new head.
+    let o = run(
+        &cfg,
+        &["catalog", "resign-head", "--allow-expired-head"],
+        &pw,
+    )
+    .await;
+    assert_eq!(code(&o), 0, "{}", stderr(&o));
+    assert!(
+        stdout(&o).contains("head re-signed: revision 1"),
+        "{}",
+        stdout(&o)
+    );
+    assert!(
+        stderr(&o).contains("accepting an expired published head"),
+        "{}",
+        stderr(&o)
+    );
+    assert_ne!(std::fs::read(&head_path).unwrap(), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn harvest_discovers_mirrors_publishes_and_is_idempotent() {
     use wiremock::matchers::query_param;
     let tmp = tempfile::tempdir().unwrap();

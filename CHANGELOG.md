@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `catalog resign-head --allow-expired-head` recovers a catalog whose
+  published head already expired. The publisher accepts that head only when
+  it verifies against the pinned key and has exactly the local revision and
+  root, ignoring just its expiry; a bad signature, rollback, fork, or an
+  expired head ahead of local state still fails. Clients still refuse
+  expired heads. Without the flag, behavior is unchanged.
+
 ## 0.4.3 (2026-12-05)
 
 0.4.3 adds the Solana Attestation Service as an attestation target for

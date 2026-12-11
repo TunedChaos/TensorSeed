@@ -136,9 +136,9 @@ pub async fn run(
             let cfg = cfg()?;
             import(&cfg, bundle, backend.map(BackendArg::as_str), *dry_run).await
         }
-        CatalogCmd::ResignHead => {
+        CatalogCmd::ResignHead { allow_expired_head } => {
             let cfg = cfg()?;
-            let (cat, _) = publisher_file_catalog(&cfg).await?;
+            let (cat, _) = publisher_file_catalog_with(&cfg, *allow_expired_head).await?;
             let head = cat.resign_head().await?;
             println!(
                 "head re-signed: revision {} root {} expires at {}",
@@ -216,15 +216,31 @@ async fn publisher_file_catalog(
     tensorseed_catalog::file::FileCatalog,
     Option<crate::chain::ChainWriter>,
 )> {
+    publisher_file_catalog_with(cfg, false).await
+}
+
+/// [`publisher_file_catalog`]; with `allow_expired_head` the sync before
+/// publishing also accepts a published head that expired but equals the
+/// local state (`catalog resign-head --allow-expired-head`).
+async fn publisher_file_catalog_with(
+    cfg: &Config,
+    allow_expired_head: bool,
+) -> anyhow::Result<(
+    tensorseed_catalog::file::FileCatalog,
+    Option<crate::chain::ChainWriter>,
+)> {
     if cfg.catalog.backend != "file" {
         bail!("this command is for the file backend (catalog.backend = \"file\")");
     }
     let sk = load_secret(cfg)?;
     let chain = crate::chain::ChainWriter::open(cfg, &sk)?;
     let cat = file_catalog(cfg, Some(sk))?;
-    cat.sync_for_publish()
-        .await
-        .context("syncing before publishing")?;
+    if allow_expired_head {
+        cat.sync_for_publish_allow_expired().await
+    } else {
+        cat.sync_for_publish().await
+    }
+    .context("syncing before publishing")?;
     Ok((cat, chain))
 }
 

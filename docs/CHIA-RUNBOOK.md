@@ -284,6 +284,11 @@ validly signed head from a different key that the chain does not anchor, a
 other than the pinned one; the same rogue head was accepted only with
 `chain_check = "off"`.
 
+If a weekly run was missed and the published head expired, run
+`catalog resign-head --allow-expired-head` once: it accepts the expired head
+only when it is signed by the pinned key and has the local revision and root
+(see PUBLISH-A-CATALOG.md section 6), then continue as below.
+
 Weekly routine with the chain check on: `catalog resign-head`, copy the
 publish tree (including `chain-proof.json`) into the static site, deploy, and
 run `tensorseed catalog chain-status` with a clean strict client config as

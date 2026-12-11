@@ -229,6 +229,184 @@ async fn empty_catalog_and_head_resign() {
     assert_eq!(snap.revision, 1);
 }
 
+/// A publisher that syncs from `base` and writes to `out`, resuming `state`.
+fn recovering_publisher(base: &str, state: &Path, out: &Path) -> FileCatalog {
+    FileCatalog::new(cfg(base, Some(state)))
+        .unwrap()
+        .with_signer(key())
+        .unwrap()
+        .with_sink(Arc::new(DirSink::new(out)))
+}
+
+/// Publish `n` entries under `signer` into a fresh directory, then re-sign
+/// the head with an expiry in 1970. Returns (out dir, publisher state dir).
+async fn expired_chain(signer: SecretKey, n: u32) -> (tempfile::TempDir, tempfile::TempDir) {
+    let out = tempfile::tempdir().unwrap();
+    let st = tempfile::tempdir().unwrap();
+    let mut c = FileCatalogConfig::new(CAT, "http://unused.invalid/", signer.public_key());
+    c.state_dir = Some(st.path().to_path_buf());
+    c.snapshot_every = 2;
+    let p = FileCatalog::new(c)
+        .unwrap()
+        .with_signer(signer)
+        .unwrap()
+        .with_sink(Arc::new(DirSink::new(out.path())));
+    for i in 1..=n {
+        publish(&p, &format!("ts/v1/index/model/org/m{i}"), "{}").await;
+    }
+    p.resign_head_at(1_000).await.unwrap();
+    (out, st)
+}
+
+async fn serve(dir: &Path) -> (MockServer, String) {
+    let server = MockServer::start().await;
+    mount_dir(&server, dir, "").await;
+    let base = format!("{}/", server.uri());
+    (server, base)
+}
+
+#[tokio::test]
+async fn expired_head_recovery_accepts_only_the_matching_expired_head() {
+    let (out, st) = expired_chain(key(), 2).await;
+    let (_server, base) = serve(out.path()).await;
+    let p = recovering_publisher(&base, st.path(), out.path());
+
+    // The default publisher sync and a client both refuse the expired head.
+    let err = p.sync_for_publish().await.unwrap_err().to_string();
+    assert!(err.contains("expired"), "{err}");
+    let sub_state = tempfile::tempdir().unwrap();
+    let sub = FileCatalog::new(cfg(&base, Some(sub_state.path()))).unwrap();
+    let err = sub.sync().await.unwrap_err().to_string();
+    assert!(err.contains("expired"), "{err}");
+    assert_eq!(sub.state().revision, 0, "a client adopts nothing");
+
+    // Recovery accepts it (same revision and root), then re-signs.
+    p.sync_for_publish_allow_expired().await.unwrap();
+    assert_eq!(p.state().revision, 2);
+    let head = p.resign_head().await.unwrap();
+    assert_eq!(head.revision, 2);
+    assert!(head.expires_unix > 1_000 + 7 * 24 * 3600);
+
+    // The re-signed head now serves a fresh client.
+    let (_server2, base2) = serve(out.path()).await;
+    let sub2_state = tempfile::tempdir().unwrap();
+    let sub2 = FileCatalog::new(cfg(&base2, Some(sub2_state.path()))).unwrap();
+    assert_eq!(sub2.sync().await.unwrap().to, 2);
+}
+
+#[tokio::test]
+async fn expired_head_recovery_prefers_a_valid_unexpired_head() {
+    let (out, st) = expired_chain(key(), 2).await;
+    // Mirror serves a fresh head for the same chain; the base is expired.
+    let fresh = tempfile::tempdir().unwrap();
+    copy_dir(out.path(), fresh.path());
+    let p0 = recovering_publisher("http://unused.invalid/", st.path(), fresh.path());
+    p0.resign_head().await.unwrap();
+    let (_old, old_base) = serve(out.path()).await;
+    let (_new, new_base) = serve(fresh.path()).await;
+    let mut c = cfg(&old_base, Some(st.path()));
+    c.mirror_urls = vec![new_base];
+    let p = FileCatalog::new(c)
+        .unwrap()
+        .with_signer(key())
+        .unwrap()
+        .with_sink(Arc::new(DirSink::new(out.path())));
+    p.sync_for_publish_allow_expired().await.unwrap();
+    assert_eq!(p.state().revision, 2);
+}
+
+#[tokio::test]
+async fn expired_head_recovery_refuses_a_head_ahead_of_local_state() {
+    let (out, _) = expired_chain(key(), 2).await;
+    let (_server, base) = serve(out.path()).await;
+    // Local state is at revision 1 only.
+    let (_o1, st1) = expired_chain(key(), 1).await;
+    let p = recovering_publisher(&base, st1.path(), out.path());
+    let err = p
+        .sync_for_publish_allow_expired()
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("expired"), "{err}");
+    assert_eq!(
+        p.state().revision,
+        1,
+        "nothing adopted from an expired head"
+    );
+}
+
+#[tokio::test]
+async fn expired_head_recovery_refuses_a_rollback() {
+    // The server only has revision 1 (expired); local state is revision 2.
+    let (out1, _) = expired_chain(key(), 1).await;
+    let (out2, st2) = expired_chain(key(), 2).await;
+    let (_server, base) = serve(out1.path()).await;
+    let p = recovering_publisher(&base, st2.path(), out2.path());
+    let err = p
+        .sync_for_publish_allow_expired()
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("rollback"), "{err}");
+}
+
+#[tokio::test]
+async fn expired_head_recovery_refuses_a_fork() {
+    // Same revision, different root, validly signed by the pinned key.
+    let (out, st) = expired_chain(key(), 2).await;
+    let other = tempfile::tempdir().unwrap();
+    let other_state = tempfile::tempdir().unwrap();
+    let q = recovering_publisher("http://unused.invalid/", other_state.path(), other.path());
+    publish(&q, "ts/v1/index/model/org/x1", "{}").await;
+    publish(&q, "ts/v1/index/model/org/x2", "{}").await;
+    q.resign_head_at(1_000).await.unwrap();
+    let (_server, base) = serve(other.path()).await;
+    let p = recovering_publisher(&base, st.path(), out.path());
+    let err = p.sync_for_publish_allow_expired().await.unwrap_err();
+    assert!(matches!(err, CatalogError::Fork { revision: 2 }), "{err}");
+}
+
+#[tokio::test]
+async fn expired_head_recovery_refuses_a_head_from_another_key() {
+    let (out, st) = expired_chain(key(), 2).await;
+    let rogue_key = SecretKey::from_seed(&[7; 32]);
+    let (rogue, _) = expired_chain(rogue_key, 2).await;
+    let (_server, base) = serve(rogue.path()).await;
+    let p = recovering_publisher(&base, st.path(), out.path());
+    let err = p
+        .sync_for_publish_allow_expired()
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("signature"), "{err}");
+}
+
+#[tokio::test]
+async fn expired_head_recovery_refuses_a_tampered_head() {
+    let (out, st) = expired_chain(key(), 2).await;
+    let head = out.path().join("main/head.json");
+    let body = std::fs::read_to_string(&head).unwrap();
+    assert!(body.contains("\"expires_unix\":"), "{body}");
+    let tampered = regex_free_bump(&body);
+    std::fs::write(&head, tampered).unwrap();
+    let (_server, base) = serve(out.path()).await;
+    let p = recovering_publisher(&base, st.path(), out.path());
+    let err = p
+        .sync_for_publish_allow_expired()
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("signature"), "{err}");
+}
+
+/// Change the head's expiry digits without re-signing.
+fn regex_free_bump(body: &str) -> String {
+    let key = "\"expires_unix\":";
+    let at = body.find(key).unwrap() + key.len();
+    let end = at + body[at..].find(|c: char| !c.is_ascii_digit()).unwrap();
+    format!("{}{}{}", &body[..at], "99999999999", &body[end..])
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     for e in std::fs::read_dir(from).unwrap() {
         let p = e.unwrap().path();

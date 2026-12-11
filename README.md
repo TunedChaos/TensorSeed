@@ -339,6 +339,11 @@ the chain (spec section 6.14):
   catalog revision and root. The publisher writes Chia first and uploads the
   file catalog, plus a `chain-proof.json` proof of inclusion, only after the
   update confirmed. Weekly head re-signs need no chain transaction.
+  If a weekly re-sign was missed and the published head expired, the
+  publisher recovers with `catalog resign-head --allow-expired-head`, which
+  accepts an expired head only when its signature verifies and its revision
+  and root equal the publisher's local state (spec section 6.8). Clients
+  still refuse expired heads.
 - Clients need no Chia software: they verify the proof locally and look the
   store's on-chain coin up, read only, on a full node RPC compatible API (a
   public one by default; add more, or your own node). A file head the chain

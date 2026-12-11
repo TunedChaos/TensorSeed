@@ -230,6 +230,37 @@ timer once or twice a week is enough. `catalog snapshot` is the
 related command that writes a full snapshot and points the head at it;
 it also needs no chain transaction.
 
+### If the published head already expired
+
+Before it writes, `resign-head` (like every publisher command) reads
+the published head from `file.base_url` and refuses one that has
+expired, because that looks like a freeze attack. If a re-sign job
+was missed, the published head is expired and the plain command stops
+with `head for revision N expired ... (possible freeze attack)`.
+Recover with:
+
+```sh
+tensorseed --config /path/to/publisher.toml catalog resign-head --allow-expired-head
+```
+
+The flag accepts the expired published head only when all of this
+holds:
+
+- it verifies against the pinned `publisher_pubkey`;
+- its revision and root are exactly your local state's revision and
+  root.
+
+Only its expiry is ignored. A bad signature, a rollback, a fork, an
+unreachable source, or an expired head that is ahead of your local
+state still fails, and nothing is ever adopted from an expired head.
+A valid unexpired head from any source is preferred over an expired
+one. The command logs a warning when it relies on the flag. The flag
+exists on `catalog resign-head` only. Clients and followers keep
+refusing expired heads whatever you do, so the catalog is only usable
+again once the new head is deployed. Run the command from the machine
+that holds the publisher state (`file.state_dir`), then deploy the
+publish tree as usual.
+
 ## 7. How someone follows your catalog
 
 In 0.1.0 a client follows one catalog per config file. They copy a
