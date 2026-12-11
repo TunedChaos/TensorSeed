@@ -498,6 +498,14 @@ impl FileCatalog {
     ///
     /// Same as [`Self::sync`].
     pub async fn sync_at(&self, now_unix: u64) -> Result<SyncReport> {
+        self.sync_inner(now_unix, false).await
+    }
+
+    /// The sync loop. With `allow_expired`, a source's head may be expired
+    /// when it equals the local state (publisher recovery, see
+    /// [`Self::sync_for_publish_allow_expired`]); nothing newer is ever
+    /// adopted from an expired head.
+    async fn sync_inner(&self, now_unix: u64, allow_expired: bool) -> Result<SyncReport> {
         let from = self.state().revision;
         let mut skipped = Vec::new();
         let mut not_found = 0usize;
@@ -520,7 +528,10 @@ impl FileCatalog {
                     continue;
                 }
             };
-            match self.advance_from(base, &head_file, now_unix).await {
+            match self
+                .advance_from(base, &head_file, now_unix, allow_expired)
+                .await
+            {
                 Ok(to) => {
                     return Ok(SyncReport {
                         from,
@@ -552,11 +563,30 @@ impl FileCatalog {
     /// verified, so a bad source never leaves half applied state. When the
     /// chain check pinned an expected head, any other head is refused.
     /// Returns the revision reached.
-    async fn advance_from(&self, base: &str, head_file: &SignedFile, now_unix: u64) -> Result<u64> {
+    async fn advance_from(
+        &self,
+        base: &str,
+        head_file: &SignedFile,
+        now_unix: u64,
+        allow_expired: bool,
+    ) -> Result<u64> {
         let pk = &self.cfg.publisher;
         let mut work = self.state();
-        let status = work.check_head(pk, head_file, now_unix)?;
+        let (status, expired_at) = if allow_expired {
+            work.check_head_allow_expired(pk, head_file, now_unix)?
+        } else {
+            (work.check_head(pk, head_file, now_unix)?, None)
+        };
         let head: Head = serde_json::from_slice(&head_file.body)?;
+        if let Some(at) = expired_at {
+            tracing::warn!(
+                revision = head.revision,
+                expired_at = %tensorseed_core::time::rfc3339(at),
+                source = base,
+                "accepting an expired published head because it is signed by the pinned key and \
+                 matches the local revision and root; only its expiry is ignored"
+            );
+        }
         if let Some((rev, root)) = lock(&self.expected_head).clone()
             && (head.revision != rev || head.root != root)
         {
@@ -665,6 +695,37 @@ impl FileCatalog {
                 )))
             }
             Err(e) => Err(e),
+        }
+    }
+
+    /// Publisher recovery: [`Self::sync_for_publish`], except that when the
+    /// strict sync finds no usable source, a second pass accepts a published
+    /// head that has expired, provided it verifies against the pinned key and
+    /// has exactly the local revision and root. Only the expiry is ignored.
+    /// A bad signature, a rollback, a fork, an expired head that is ahead of
+    /// local state, or an unreachable source still stops publishing, and a
+    /// valid unexpired head from any source always wins over an expired one.
+    /// Meant for `catalog resign-head --allow-expired-head`; clients never
+    /// accept an expired head.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::sync_for_publish`].
+    pub async fn sync_for_publish_allow_expired(&self) -> Result<()> {
+        match self.sync_for_publish().await {
+            Err(CatalogError::Backend(m)) if m.starts_with("no usable catalog source") => self
+                .sync_inner(unix_now(), true)
+                .await
+                .map(|_| ())
+                .map_err(|e| match e {
+                    // The recovery pass found nothing it may accept: report
+                    // the strict failure, with the reason for the refusal.
+                    CatalogError::Backend(m2) => {
+                        CatalogError::Backend(format!("{m}; recovery pass: {m2}"))
+                    }
+                    e => e,
+                }),
+            other => other,
         }
     }
 

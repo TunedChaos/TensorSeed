@@ -594,7 +594,14 @@ pub enum CatalogCmd {
         dry_run: bool,
     },
     /// Re-sign head.json with a fresh expiry and upload it (file backend).
-    ResignHead,
+    ResignHead {
+        /// Recovery after the published head has expired: accept it when it
+        /// verifies against the pinned key and has exactly the local
+        /// revision and root, ignoring only its expiry. Any other mismatch
+        /// still fails. Clients keep refusing expired heads.
+        #[arg(long)]
+        allow_expired_head: bool,
+    },
     /// Publisher: rewrite the signed catalog info (ts/v1/catalog) from the
     /// current config, for example after changing `publisher_contact` or
     /// `publisher_policy_url` (file backend). Keeps the original `created_at`.
@@ -1829,7 +1836,7 @@ impl Command {
             Self::Catalog(CatalogCmd::AddMirror { .. }) => "catalog add-mirror",
             Self::Catalog(CatalogCmd::Export { .. }) => "catalog export",
             Self::Catalog(CatalogCmd::Import { .. }) => "catalog import",
-            Self::Catalog(CatalogCmd::ResignHead) => "catalog resign-head",
+            Self::Catalog(CatalogCmd::ResignHead { .. }) => "catalog resign-head",
             Self::Catalog(CatalogCmd::UpdateInfo { .. }) => "catalog update-info",
             Self::Catalog(CatalogCmd::Snapshot) => "catalog snapshot",
             Self::Catalog(CatalogCmd::Anchor) => "catalog anchor",
