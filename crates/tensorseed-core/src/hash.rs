@@ -17,6 +17,9 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use sha1::Sha1;
+// sha1 0.11 builds on digest 0.11, while sha2 0.10 still uses digest 0.10, so each
+// hasher needs its own `Digest` trait in scope.
+use sha1::Digest as _;
 use sha2::{Digest, Sha256};
 
 use crate::{Error, Result};

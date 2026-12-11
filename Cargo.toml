@@ -58,15 +58,15 @@ object_store = { version = "0.14", default-features = false, features = ["aws"] 
 rpassword = "7"
 rusqlite = { version = "0.42", features = ["bundled"] }
 scrypt = { version = "0.12", default-features = false }
-sha1 = "0.10"
+sha1 = "0.11"
 toml = "0.8"
 # Lossless edits of the shared config file (comments and unknown keys kept).
-toml_edit = "0.22"
+toml_edit = "0.25"
 url = "2"
 wiremock = "0.6"
 async-trait = "0.1"
 base64 = "0.23"
-blake2 = "0.10"
+blake2 = "0.11"
 ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "zeroize"] }
 # The off-curve test for Solana program addresses (sas encoder). Already in
 # the tree through ed25519-dalek; no default features.

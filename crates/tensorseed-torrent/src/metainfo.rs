@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use sha1::Sha1;
+// sha1 0.11 uses digest 0.11 and sha2 0.10 uses digest 0.10: one `Digest` trait each.
+use sha1::Digest as _;
 use sha2::{Digest, Sha256};
 use tensorseed_core::manifest::{Manifest, TorrentInfo};
 use tensorseed_core::verify::safe_join;

@@ -18,6 +18,8 @@
 //!   hashed with zero padding up to the piece length.
 
 use sha1::Sha1;
+// sha1 0.11 uses digest 0.11 and sha2 0.10 uses digest 0.10: one `Digest` trait each.
+use sha1::Digest as _;
 use sha2::{Digest, Sha256};
 
 /// BEP 52 block size.
