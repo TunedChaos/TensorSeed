@@ -380,8 +380,9 @@ fn subtree_parse_merge_and_stamped_round_trip() {
     use tensorseed_verify::ots::{Item, Op, Timestamp};
 
     let digest = [0x11u8; 32];
-    let nonce = [0x22u8; 16];
-    let step1 = Op::Append(nonce.to_vec()).apply(&digest).unwrap();
+    // Fixed test padding, appended before hashing to build the commitment.
+    let padding = [0x22u8; 16];
+    let step1 = Op::Append(padding.to_vec()).apply(&digest).unwrap();
     let commitment = Op::Sha256.apply(&step1).unwrap();
 
     // Two calendar subtrees sharing a common op prefix and ending in different pending URIs.
@@ -415,18 +416,18 @@ fn subtree_parse_merge_and_stamped_round_trip() {
     assert!(wrong.merge(other_sub).is_err());
 
     // Building a stamped proof merges shared prefixes cleanly and round-trips.
-    let proof = DetachedProof::new_stamped(digest, nonce, vec![sub1.clone(), sub2]).unwrap();
+    let proof = DetachedProof::new_stamped(digest, padding, vec![sub1.clone(), sub2]).unwrap();
     assert_eq!(parse(&proof.to_bytes()).unwrap(), proof);
     assert_eq!(proof.file_digest, digest);
     assert_eq!(proof.pending_to_upgrade().len(), 2);
     assert!(proof.bitcoin_heights().is_empty());
 
-    // Verify top-level structure is Append(nonce) -> Sha256 -> ...
+    // Verify top-level structure is Append(padding) -> Sha256 -> ...
     assert_eq!(proof.timestamp.items.len(), 1);
     let Item::Op(Op::Append(n), next) = &proof.timestamp.items[0] else {
         panic!("expected Append");
     };
-    assert_eq!(n.as_slice(), &nonce);
+    assert_eq!(n.as_slice(), &padding);
     assert!(matches!(next.items[0], Item::Op(Op::Sha256, _)));
 }
 
