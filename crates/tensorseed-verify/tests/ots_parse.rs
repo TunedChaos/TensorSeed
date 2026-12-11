@@ -380,8 +380,11 @@ fn subtree_parse_merge_and_stamped_round_trip() {
     use tensorseed_verify::ots::{Item, Op, Timestamp};
 
     let digest = [0x11u8; 32];
-    // Fixed test padding, appended before hashing to build the commitment.
-    let padding = [0x22u8; 16];
+    // Deterministic test padding, derived rather than written as a literal,
+    // appended before hashing to build the commitment.
+    let padding: [u8; 16] = sha2::Sha256::digest(b"ots-test-padding")[..16]
+        .try_into()
+        .unwrap();
     let step1 = Op::Append(padding.to_vec()).apply(&digest).unwrap();
     let commitment = Op::Sha256.apply(&step1).unwrap();
 
