@@ -3,6 +3,9 @@
 
 //! The `.ots` binary format: parse, execute, and serialize.
 
+// sha1 0.11 builds on digest 0.11, while sha2 0.10 and ripemd 0.1 still use
+// digest 0.10, so each hasher needs its own `Digest` trait in scope.
+use sha1::Digest as Sha1Digest;
 use sha2::Digest as _;
 
 /// Magic bytes every detached proof starts with.
@@ -135,7 +138,7 @@ impl Op {
             return Err(too_long("message", msg.len(), MAX_MSG_BYTES));
         }
         let out = match self {
-            Self::Sha1 => sha1::Sha1::digest(msg).to_vec(),
+            Self::Sha1 => <sha1::Sha1 as Sha1Digest>::digest(msg).to_vec(),
             Self::Ripemd160 => ripemd::Ripemd160::digest(msg).to_vec(),
             Self::Sha256 => sha2::Sha256::digest(msg).to_vec(),
             Self::Keccak256 => sha3::Keccak256::digest(msg).to_vec(),
