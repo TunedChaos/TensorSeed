@@ -48,6 +48,18 @@ the workflow checks it, or the **Check version** job fails:
   release day
 - the dated section in `CHANGELOG.md`
 
+Before each release, check that the embedded Bitcoin difficulty floor table
+is within one 2016-block period of the chain tip (reads two public header
+sources, changes nothing):
+
+```fish
+pnpm --dir scripts/vectors ots-table --check
+```
+
+If it exits 1, refresh `crates/tensorseed-verify/src/ots/bits.rs` with
+`pnpm --dir scripts/vectors ots-table --write`, run `cargo test -p tensorseed-verify`,
+and commit the updated table before tagging.
+
 Before each release, check that the pinned third-party deployments still
 hold the code Tensorseed pins (it reads the chain and changes nothing):
 
@@ -154,6 +166,15 @@ just verify-dist
 cp dist/SHA256SUMS.minisig ~/releases/$ver/
 ```
 
+Stamp the exact bytes of `SHA256SUMS` on the verification machine (keyless;
+submits a nonced hash to the public OpenTimestamps calendars and writes a
+pending proof `SHA256SUMS.ots`, which is not listed in `SHA256SUMS`):
+
+```fish
+tensorseed ots stamp ~/releases/$ver/SHA256SUMS
+tensorseed ots info ~/releases/$ver/SHA256SUMS.ots
+```
+
 Then sign each Desktop installer that the in-app updater may download.
 `pnpm --dir desktop tauri signer sign` writes a `.sig` next to the file
 and binds it to this version. Pass the path to your updater key in
@@ -226,7 +247,7 @@ cd ~/releases/$ver
 mkdir -p ~/releases/$ver-ci
 mv tensorseed-$ver-unsigned-bundle.zip ~/releases/$ver-ci/
 gh release create $tag --repo $repo --title "Tensorseed $ver" --notes-file notes.md \
-    SHA256SUMS SHA256SUMS.minisig tensorseed-release.pub \
+    SHA256SUMS SHA256SUMS.minisig SHA256SUMS.ots tensorseed-release.pub \
     tensorseed-$ver-* tensorseed_$ver-* \
     Tensorseed.Desktop_* Tensorseed.Desktop-*
 gh release upload $tag --repo $repo latest.json
@@ -238,6 +259,24 @@ Check that `latest.json` lists five platforms (`linux-x86_64-appimage`,
 page and
 verify a download against `SHA256SUMS` as in
 [RELEASE-KEY.md](../RELEASE-KEY.md).
+
+### Next day: upgrade the release timestamp
+
+`SHA256SUMS.ots` is pending when the release goes out (calendars batch into a
+Bitcoin block within a few hours to about a day). About a day after publishing,
+upgrade the proof, verify it strictly against two header sources, replace the
+release asset, and mirror it on the site (`/ots/<version>/SHA256SUMS.ots`):
+
+```fish
+tensorseed ots upgrade ~/releases/$ver/SHA256SUMS.ots --in-place
+tensorseed ots verify ~/releases/$ver/SHA256SUMS --strict
+gh release upload $tag ~/releases/$ver/SHA256SUMS.ots --clobber --repo $repo
+```
+
+If GitHub immutable releases are turned on for this repository later, release
+assets cannot be replaced with `--clobber`; in that case the site copy at
+`/ots/<version>/SHA256SUMS.ots` is the canonical complete proof and the
+release asset stays pending (verifiers can still pass `--upgrade`).
 
 ## Test the Windows ARM64 update
 

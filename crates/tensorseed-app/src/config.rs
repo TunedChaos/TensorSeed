@@ -57,6 +57,8 @@ pub struct Config {
     pub harvest: Harvest,
     /// Checking seller responses (`[verify]`).
     pub verify: Verify,
+    /// Bitcoin timestamps / OpenTimestamps (`[ots]`).
+    pub ots: crate::ots_config::OtsConfig,
     /// Extra catalogs to follow (`[[catalogs]]`). Empty keeps the top-level
     /// `[catalog]` / `[file]` / `[chia]` block as the sole subscription.
     pub catalogs: Vec<CatalogSub>,
@@ -2349,6 +2351,7 @@ pub fn load(path: &Path) -> anyhow::Result<Config> {
     cfg.torrent.validate()?;
     cfg.serve.validate()?;
     cfg.verify.max_skew(None)?;
+    cfg.ots.validate()?;
     if let Some(i) = &cfg.inference {
         i.validate()?;
     }
@@ -3563,5 +3566,44 @@ base_url = "https://a.example/"
                 .unwrap();
         assert_eq!(proof["store_id"].as_str(), Some(official::STORE_ID));
         assert_eq!(Config::default().file.base_url, official::BASE_URL);
+    }
+
+    #[test]
+    fn ots_config_defaults_and_validation() {
+        Jail::expect_with(|jail| {
+            jail.create_file("a.toml", "")?;
+            let cfg = load(Path::new("a.toml")).map_err(|e| e.to_string())?;
+            assert_eq!(cfg.ots.min_sources, 2);
+            assert_eq!(cfg.ots.min_depth, 6);
+            assert_eq!(cfg.ots.min_calendars, 2);
+            assert_eq!(cfg.ots.timeout_secs, 10);
+            assert_eq!(cfg.ots.header_sources.len(), 2);
+            assert_eq!(cfg.ots.calendars.len(), 3);
+            assert!(cfg.ots.bitcoin_rpc_env.is_empty());
+
+            jail.create_file(
+                "ok.toml",
+                "[ots]\nmin_sources = 1\nmin_depth = 10\nbitcoin_rpc_env = \"BITCOIN_RPC_URL\"\nheader_sources = [\"http://127.0.0.1:8080/api\"]\n",
+            )?;
+            let cfg = load(Path::new("ok.toml")).map_err(|e| e.to_string())?;
+            assert_eq!(cfg.ots.min_sources, 1);
+            assert_eq!(cfg.ots.min_depth, 10);
+            assert_eq!(cfg.ots.bitcoin_rpc_env, "BITCOIN_RPC_URL");
+
+            for bad in [
+                "[ots]\nmin_sources = 0\n",
+                "[ots]\nmin_depth = 0\n",
+                "[ots]\nmin_depth = 100\n",
+                "[ots]\nmin_calendars = 0\n",
+                "[ots]\ntimeout_secs = 0\n",
+                "[ots]\nbitcoin_rpc_env = \"http://user:pass@127.0.0.1:8332\"\n",
+                "[ots]\nheader_sources = [\"http://remote.example/api\"]\n",
+                "[ots]\ncalendars = [\"http://remote.example\"]\n",
+            ] {
+                jail.create_file("bad.toml", bad)?;
+                assert!(load(Path::new("bad.toml")).is_err(), "{bad}");
+            }
+            Ok(())
+        });
     }
 }

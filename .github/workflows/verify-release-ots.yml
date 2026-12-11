@@ -1,0 +1,92 @@
+name: Verify release OTS
+
+on:
+  schedule:
+    # Weekly on Mondays at 14:00 UTC.
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify latest release SHA256SUMS.ots
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Check whether latest release has SHA256SUMS.ots
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          meta="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName,assets 2>/dev/null || true)"
+          if [ -z "$meta" ]; then
+            echo "No published release found; nothing to verify."
+            echo "has_ots=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="$(printf '%s' "$meta" | jq -r '.tagName')"
+          has_ots="$(printf '%s' "$meta" | jq -r '[.assets[].name] | index("SHA256SUMS.ots") != null')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "has_ots=$has_ots" >> "$GITHUB_OUTPUT"
+          if [ "$has_ots" != "true" ]; then
+            echo "No SHA256SUMS.ots asset on $tag; nothing to verify yet."
+          fi
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        if: steps.release.outputs.has_ots == 'true'
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.release.outputs.has_ots == 'true'
+
+      - name: Download release assets and verify timestamp
+        if: steps.release.outputs.has_ots == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/ots-verify"
+          mkdir -p "$tmp"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern SHA256SUMS --pattern SHA256SUMS.ots --dir "$tmp"
+          cargo build --locked -p tensorseed-cli
+
+          set +e
+          report="$(./target/debug/tensorseed ots verify "$tmp/SHA256SUMS" \
+            --proof "$tmp/SHA256SUMS.ots" --strict --no-cache --json 2>"$tmp/stderr.txt")"
+          rc=$?
+          set -e
+
+          printf '%s\n' "$report"
+          if [ "$rc" -eq 0 ]; then
+            echo "Verified $TAG SHA256SUMS.ots cleanly."
+            exit 0
+          fi
+
+          cat "$tmp/stderr.txt" >&2 || true
+          title="Release OTS verification failed: $TAG"
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+            --search "in:title \"$title\"" --json title --jq 'map(select(.title == "'"$title"'")) | length')"
+          if [ "$existing" = "0" ]; then
+            body_file="$tmp/issue.md"
+            {
+              echo "Weekly verification of \`SHA256SUMS.ots\` for release \`$TAG\` failed with exit code \`$rc\`."
+              echo ""
+              echo "Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+              echo ""
+              echo '```json'
+              printf '%s\n' "$report"
+              echo '```'
+            } > "$body_file"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body_file"
+          else
+            echo "An open issue already exists for: $title"
+          fi
+          exit "$rc"

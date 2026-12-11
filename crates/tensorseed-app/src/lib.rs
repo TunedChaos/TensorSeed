@@ -18,6 +18,8 @@ pub mod hf;
 pub mod inference;
 pub mod links;
 pub mod mirrors;
+pub mod ots;
+pub mod ots_config;
 pub mod pull;
 pub mod pull_job;
 pub mod seeder_lock;

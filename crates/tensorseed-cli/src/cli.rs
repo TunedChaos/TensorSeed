@@ -350,6 +350,10 @@ pub enum Command {
     ///
     /// Exit status: 0 valid, 1 invalid or unsigned, 2 error.
     VerifyResponse(VerifyResponseArgs),
+    /// Bitcoin timestamps via OpenTimestamps (keyless: never holds a key or
+    /// broadcasts a transaction).
+    #[command(subcommand)]
+    Ots(OtsCmd),
     /// List catalog entries.
     ///
     /// Each row shows a commercial serving mark derived from the license id
@@ -1338,6 +1342,124 @@ pub struct CheckAttestationArgs {
     pub json: bool,
 }
 
+/// `tensorseed ots` subcommands (docs/TIMESTAMPS.md).
+#[derive(Debug, Subcommand)]
+pub enum OtsCmd {
+    /// Inspect a `.ots` proof offline: digest, Bitcoin attestations, and pending calendars.
+    ///
+    /// Exit status: 0 valid proof, 1 malformed proof, 2 I/O or usage error.
+    Info(OtsInfoArgs),
+    /// Verify a file (or `--digest`) against a `.ots` proof and Bitcoin headers.
+    ///
+    /// Uses at least two independent header sources (or `--bitcoin-rpc` for
+    /// your own node), checks proof of work against the embedded difficulty
+    /// floor, and requires 6 confirmations by default. A pending proof never
+    /// passes.
+    ///
+    /// Exit status: 0 complete and verified, 1 failed (or pending/inconclusive
+    /// with `--strict`), 2 pending, inconclusive, or error.
+    Verify(OtsVerifyArgs),
+    /// Ask allowlisted calendars for Bitcoin attestations for a pending `.ots` proof.
+    ///
+    /// Exit status: 0 proof has a Bitcoin attestation, 2 still pending or error.
+    Upgrade(OtsUpgradeArgs),
+    /// Submit a nonced SHA-256 commitment of a file to public calendars and write a pending `.ots`.
+    ///
+    /// Exit status: 0 pending proof written, 2 error or too few calendars accepted.
+    Stamp(OtsStampArgs),
+}
+
+/// Arguments for `tensorseed ots info`.
+#[derive(Debug, Args)]
+pub struct OtsInfoArgs {
+    /// Path to the `.ots` proof file.
+    #[arg(value_name = "PROOF")]
+    pub proof: PathBuf,
+    /// Print JSON instead of text.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `tensorseed ots verify`.
+#[derive(Debug, Args)]
+pub struct OtsVerifyArgs {
+    /// Stamped file to hash and verify (looks for <FILE>.ots unless `--proof` is given).
+    #[arg(
+        value_name = "FILE",
+        required_unless_present = "digest",
+        conflicts_with = "digest"
+    )]
+    pub file: Option<PathBuf>,
+    /// Detached proof file (default: <FILE>.ots; required with `--digest`).
+    #[arg(long, value_name = "FILE.ots")]
+    pub proof: Option<PathBuf>,
+    /// Expected SHA-256 hex digest (optional `sha256:` prefix) instead of hashing a file.
+    #[arg(long, value_name = "HEX", requires = "proof")]
+    pub digest: Option<String>,
+    /// Esplora-compatible Bitcoin header source base URL (repeatable; overrides config).
+    #[arg(long = "header-source", value_name = "URL")]
+    pub header_sources: Vec<String>,
+    /// Minimum agreeing header sources (default from config: 2, or 1 with `--bitcoin-rpc`).
+    #[arg(long, value_name = "N")]
+    pub min_sources: Option<usize>,
+    /// Your own Bitcoin Core JSON-RPC URL (replaces public header sources; never printed).
+    #[arg(
+        long = "bitcoin-rpc",
+        value_name = "URL",
+        conflicts_with = "header_sources"
+    )]
+    pub bitcoin_rpc: Option<String>,
+    /// Minimum confirmations including the attested block (default from config: 6).
+    #[arg(long, value_name = "N")]
+    pub min_depth: Option<u32>,
+    /// Try upgrading pending attestations in memory before verifying (never edits the file).
+    #[arg(long)]
+    pub upgrade: bool,
+    /// Ignore and do not update the local verification cache.
+    #[arg(long)]
+    pub no_cache: bool,
+    /// Fail when any Bitcoin attestation fails, and exit 1 on pending or inconclusive proofs.
+    #[arg(long)]
+    pub strict: bool,
+    /// Print a `ts.ots-check/1` JSON report.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `tensorseed ots upgrade`.
+#[derive(Debug, Args)]
+pub struct OtsUpgradeArgs {
+    /// Detached `.ots` proof file to upgrade.
+    #[arg(value_name = "PROOF")]
+    pub proof: PathBuf,
+    /// Extra allowlisted calendar base URL (repeatable).
+    #[arg(long = "calendar", value_name = "URL")]
+    pub calendars: Vec<String>,
+    /// Atomically replace `<PROOF>` on disk when upgraded.
+    #[arg(long, conflicts_with = "out")]
+    pub in_place: bool,
+    /// Write the upgraded proof to a new file (refuses to overwrite an existing file).
+    #[arg(long, value_name = "FILE.ots", conflicts_with = "in_place")]
+    pub out: Option<PathBuf>,
+}
+
+/// Arguments for `tensorseed ots stamp`.
+#[derive(Debug, Args)]
+pub struct OtsStampArgs {
+    /// File to stamp.
+    #[arg(value_name = "FILE")]
+    pub file: PathBuf,
+    /// Calendar base URL to submit to (repeatable; overrides config).
+    #[arg(long = "calendar", value_name = "URL")]
+    pub calendars: Vec<String>,
+    /// Minimum calendars that must accept (default from config: 2).
+    #[arg(long, value_name = "N")]
+    pub min_calendars: Option<usize>,
+    /// Output proof path (default: <FILE>.ots; refuses to overwrite).
+    #[arg(long, value_name = "FILE.ots")]
+    pub out: Option<PathBuf>,
+}
+
 /// Parse a claim lifetime such as `30d`, `12h`, `90m`, or `2w` to seconds
 /// (1 hour to 400 days).
 ///
@@ -1879,6 +2001,10 @@ impl Command {
             Self::CheckAttestation(_) => "check-attestation",
             Self::SignResponses(_) => "sign-responses",
             Self::VerifyResponse(_) => "verify-response",
+            Self::Ots(OtsCmd::Info(_)) => "ots info",
+            Self::Ots(OtsCmd::Verify(_)) => "ots verify",
+            Self::Ots(OtsCmd::Upgrade(_)) => "ots upgrade",
+            Self::Ots(OtsCmd::Stamp(_)) => "ots stamp",
             Self::List { .. } => "list",
             Self::Show { .. } => "show",
             Self::Takedown { .. } => "takedown",

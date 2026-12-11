@@ -30,6 +30,7 @@
 //!   to the chain.
 //! - [`mirrors`]: the signed list of catalog mirrors.
 //! - [`follow_list`]: signed lists of catalogs to follow.
+//! - [`ots`]: OpenTimestamps calendar, Bitcoin header, and Bitcoin RPC clients.
 //! - [`sink`]: upload targets (local directory, S3 compatible storage).
 //! - [`export`]: verified bundles for moving a catalog between backends.
 //!
@@ -72,6 +73,7 @@ pub mod file;
 pub mod follow_list;
 pub mod minisign;
 pub mod mirrors;
+pub mod ots;
 pub mod signed;
 pub mod sink;
 

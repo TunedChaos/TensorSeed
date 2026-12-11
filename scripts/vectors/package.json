@@ -12,7 +12,8 @@
     "sas-golden": "node sas-golden.mjs",
     "sas-tx-golden": "node sas-tx-golden.mjs",
     "sas-fixtures": "node sas-fixtures.mjs",
-    "check-pins": "node check-pins.mjs"
+    "check-pins": "node check-pins.mjs",
+    "ots-table": "node ots-table.mjs"
   },
   "devDependencies": {
     "@ethereum-attestation-service/eas-sdk": "2.10.0",

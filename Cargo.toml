@@ -13,9 +13,10 @@ members = [
     "crates/tensorseed-cli",
     "crates/tensorseed-attest",
 ]
-# Tensorseed Desktop builds on its own (Tauri and webview libraries stay out
-# of CLI, explorer, and release builds).
-exclude = ["desktop/src-tauri"]
+# Tensorseed Desktop and cargo-fuzz targets build on their own (Tauri,
+# webview libraries, and nightly libfuzzer stay out of CLI, explorer, and
+# release builds).
+exclude = ["desktop/src-tauri", "fuzz"]
 
 [workspace.package]
 version = "0.4.3"
@@ -59,6 +60,8 @@ rpassword = "7"
 rusqlite = { version = "0.42", features = ["bundled"] }
 scrypt = { version = "0.12", default-features = false }
 sha1 = "0.11"
+# RIPEMD-160, an operation real OpenTimestamps proofs use (tensorseed-verify::ots).
+ripemd = "0.1"
 toml = "0.8"
 # Lossless edits of the shared config file (comments and unknown keys kept).
 toml_edit = "0.25"
