@@ -14,14 +14,14 @@
     "pnpm": ">=9"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@playwright/test": "^1.65.2",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@tensorseed/ui": "link:../ui",
-    "daisyui": "^5.8.0",
-    "svelte": "^5.57.3",
+    "daisyui": "^5.8.3",
+    "svelte": "^5.60.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.1"
   }
 }

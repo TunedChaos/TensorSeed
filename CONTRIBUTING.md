@@ -29,7 +29,7 @@ just fmt            # format
 just lint           # clippy only
 just test           # tests only
 just doc            # API docs; every public item must be documented
-cargo deny check licenses bans sources   # optional locally, required in CI
+cargo deny check advisories licenses bans sources   # optional locally, required in CI
 ```
 
 Without just, run the commands from the justfile by hand:
