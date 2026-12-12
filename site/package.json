@@ -24,7 +24,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@tensorseed/ui": "link:../ui",
-    "daisyui": "^5.8.0",
+    "daisyui": "^5.8.3",
     "github-slugger": "^2.0.0",
     "marked": "^18.4.0",
     "svelte": "^5.57.3",
