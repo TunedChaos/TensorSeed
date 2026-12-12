@@ -26,7 +26,7 @@
     "@tensorseed/ui": "link:../ui",
     "daisyui": "^5.8.0",
     "github-slugger": "^2.0.0",
-    "marked": "^18.4.0",
+    "marked": "^18.4.1",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "tailwindcss": "^4.3.5",
