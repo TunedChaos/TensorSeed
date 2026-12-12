@@ -24,7 +24,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2",
     "@tensorseed/ui": "link:../ui",
-    "daisyui": "^5.8.0",
+    "daisyui": "^5.8.3",
     "svelte": "^5.60.2",
     "svelte-check": "^4",
     "tailwindcss": "^4.3.5",
