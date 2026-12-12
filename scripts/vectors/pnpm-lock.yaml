@@ -27,8 +27,8 @@ importers:
         specifier: 1.0.10
         version: 1.0.10
       viem:
-        specifier: 2.58.8
-        version: 2.58.8
+        specifier: 2.58.10
+        version: 2.58.10
 
 packages:
 
@@ -2092,8 +2092,8 @@ packages:
     deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
     hasBin: true
 
-  viem@2.58.8:
-    resolution: {integrity: sha512-kQBP9j2gkL1j+eCIV3qs+cfS2NvltlNX2BcJ2C1qKlCIjP6ibqvIlZSJN8OJ+CR8j/pJpUUoG97179upObcw3g==}
+  viem@2.58.10:
+    resolution: {integrity: sha512-/jbUhu/aKTMT7E//ooGfW1UH2kcGgs42INvx1+HhsY4DHeGFiom/NU5rI/Fzl01GsMuLaMc/TflEX425AGxe4A==}
     peerDependencies:
       mppx: '>=0.17.0'
       typescript: '>=5.0.4'
@@ -2202,7 +2202,7 @@ snapshots:
       multiformats: 9.9.0
       pako: 2.2.0
       semver: 7.8.6
-      viem: 2.58.8
+      viem: 2.58.10
     transitivePeerDependencies:
       - bufferutil
       - c-kzg
@@ -4002,9 +4002,9 @@ snapshots:
 
   isarray@2.0.5: {}
 
-  isows@1.0.7(ws@8.21.0):
+  isows@1.0.7(ws@8.23.1):
     dependencies:
-      ws: 8.21.0
+      ws: 8.23.1
 
   js-base64@3.9.8: {}
 
@@ -4448,16 +4448,16 @@ snapshots:
 
   uuid@9.0.1: {}
 
-  viem@2.58.8:
+  viem@2.58.10:
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3
-      isows: 1.0.7(ws@8.21.0)
+      isows: 1.0.7(ws@8.23.1)
       ox: 0.14.67
-      ws: 8.21.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
