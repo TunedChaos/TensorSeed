@@ -13,7 +13,7 @@ importers:
         version: 1.65.2
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3
-        version: 7.3.3(svelte@5.60.2)(vite@8.4.2(jiti@2.7.0))
+        version: 7.3.3(svelte@5.61.1)(vite@8.4.2(jiti@2.7.0))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.2(jiti@2.7.0))
@@ -24,8 +24,8 @@ importers:
         specifier: ^5.8.3
         version: 5.8.3
       svelte:
-        specifier: ^5.60.2
-        version: 5.60.2
+        specifier: ^5.61.1
+        version: 5.61.1
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -40,7 +40,7 @@ importers:
     dependencies:
       svelte:
         specifier: ^5.0.0
-        version: 5.60.2
+        version: 5.61.1
 
 packages:
 
@@ -599,8 +599,8 @@ packages:
     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
     engines: {node: '>=6.0.0'}
 
-  svelte@5.60.2:
-    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
+  svelte@5.61.1:
+    resolution: {integrity: sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ==}
     engines: {node: '>=18'}
 
   tailwindcss@4.3.5:
@@ -756,10 +756,10 @@ snapshots:
     dependencies:
       acorn: 8.19.0
 
-  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.2(jiti@2.7.0))':
+  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.61.1)(vite@8.4.2(jiti@2.7.0))':
     dependencies:
       obug: 3.0.0
-      svelte: 5.60.2
+      svelte: 5.61.1
       vite: 8.4.2(jiti@2.7.0)
       vitefu: 1.1.3(vite@8.4.2(jiti@2.7.0))
 
@@ -1041,7 +1041,7 @@ snapshots:
 
   source-map-js@1.3.0: {}
 
-  svelte@5.60.2:
+  svelte@5.61.1:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
