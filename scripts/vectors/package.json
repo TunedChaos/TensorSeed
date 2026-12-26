@@ -18,7 +18,7 @@
     "@ethereum-attestation-service/eas-sdk": "2.10.0",
     "@solana/attestation": "2.1.0",
     "@solana/kit": "8.6.0",
-    "ethers": "6.17.0",
+    "ethers": "6.18.0",
     "litesvm": "1.6.3",
     "sas-lib": "1.0.10",
     "viem": "2.58.10"
