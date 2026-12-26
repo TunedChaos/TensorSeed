@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tensorseed/ui": "link:../ui",
     "daisyui": "^5.8.3",
