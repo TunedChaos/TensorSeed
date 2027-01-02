@@ -21,8 +21,8 @@ importers:
         specifier: 6.17.0
         version: 6.17.0
       litesvm:
-        specifier: 1.6.3
-        version: 1.6.3
+        specifier: 1.6.6
+        version: 1.6.6
       sas-lib:
         specifier: 1.0.10
         version: 1.0.10
@@ -1666,49 +1666,49 @@ packages:
   klaw@1.3.1:
     resolution: {integrity: sha512-TED5xi9gGQjGpNnvRWknrwAB1eL5GciPfVFOt3Vk1OJCVDQbzuSfrF3hkUQKlsgKrG1F+0t5W0m+Fje1jIt8rw==}
 
-  litesvm-darwin-arm64@1.6.3:
-    resolution: {integrity: sha512-O9TJS8wfyT6IF4UF3Z7KmuCpej5RUzaPhDsrB+roi7r2x2LhXrmFAqXV90NYs1N6y7aSUh5ZcZ1+PTdgAGOhBA==}
-    engines: {node: '>= 20'}
+  litesvm-darwin-arm64@1.6.6:
+    resolution: {integrity: sha512-0JvGFN0NV1bsGeNdyrYjEulARaAcLfW72G0Zi6S/UE2XsMftP2PiU7xTLwcDOgG1BJswcVPSFRk9rT1mk26gBw==}
+    engines: {node: '>= 20.18.0'}
     cpu: [arm64]
     os: [darwin]
 
-  litesvm-darwin-x64@1.6.3:
-    resolution: {integrity: sha512-fFquRX1dZVLMpTjYTRUSA6VBhBOWe8IomCJwuHDAkQhBA1roEVF+lAUf+w7xHsgr9KXJKUIHsUf+ZZK/EzWGog==}
-    engines: {node: '>= 20'}
+  litesvm-darwin-x64@1.6.6:
+    resolution: {integrity: sha512-KUrne6JQk/nhJNil88mU8OMZR9md+M9gDEye0mVBVvSlIxLSFhEnzimGFDQXH1cUpo5WpcpY/98/v5K3P0dvfw==}
+    engines: {node: '>= 20.18.0'}
     cpu: [x64]
     os: [darwin]
 
-  litesvm-linux-arm64-gnu@1.6.3:
-    resolution: {integrity: sha512-M4S5m6DFgxfjT2mT5cUj9tRDz9nVixvko+pYS8+ZHlZD0LGA84IDb8bkpwQEoHNjBwBod7dP7FmNnk77MuKK9g==}
-    engines: {node: '>= 20'}
+  litesvm-linux-arm64-gnu@1.6.6:
+    resolution: {integrity: sha512-043j8ECJ2ebbR6jrsh+e1cvAjAUMsoxUa/4qsL0mK+EQIZgrbcEwxaiPIMaZpXYfNcOIAmnh7GU9QWT6w4L6/Q==}
+    engines: {node: '>= 20.18.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  litesvm-linux-arm64-musl@1.6.3:
-    resolution: {integrity: sha512-K/hm7JeOzBCL/i6jEABt26EiDkXrCba/CPMhU1KZOInENMql/iXXzcwbeRE4X0GQW1mEMPj0HRGE8yCREq9ksA==}
-    engines: {node: '>= 20'}
+  litesvm-linux-arm64-musl@1.6.6:
+    resolution: {integrity: sha512-P/7NNsr952Ifzn5j+5UHC+DMPrRBhD8n9/z4E6/TXZ7+JSQ3fTrWbJqwfieiWZBLm1VixujW/8uzcPmJdOAVXg==}
+    engines: {node: '>= 20.18.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  litesvm-linux-x64-gnu@1.6.3:
-    resolution: {integrity: sha512-qrbPh9dJmMrwikC+M5Crq9dBZpjMcW2MbKCqvbZz2jR0y7qLsgKyDpr1JgwRqLw/w9+mTpn35oGb5Q6MsO/PeA==}
-    engines: {node: '>= 20'}
+  litesvm-linux-x64-gnu@1.6.6:
+    resolution: {integrity: sha512-nJu5+WNNmXfqBwiF17ubu4haaM3oqUy/FTkbopGagShpqP0wRuwI8fTA5jQG89i3g4tV3HM2MX7Un4CjIL6AXg==}
+    engines: {node: '>= 20.18.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  litesvm-linux-x64-musl@1.6.3:
-    resolution: {integrity: sha512-VmwinDMqJ3qB94KO7fyv3ENbqXDp8+5jmHnyU7pai1ru5UXQrcj6c0rb3JqReE1lcvUd5vjk8rCdZpLNq4fKMQ==}
-    engines: {node: '>= 20'}
+  litesvm-linux-x64-musl@1.6.6:
+    resolution: {integrity: sha512-1NBZBFJEsasXWePG+QTYpnrT9DAIq9BXkoAZZblfCorswEC0JeeJ1DBFZFp2VDMdFGSxNnlPJMkzFMFwKA6IIQ==}
+    engines: {node: '>= 20.18.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  litesvm@1.6.3:
-    resolution: {integrity: sha512-dvEbRdwW4q947DAte/vaNUeVspGTlbJpuyRbGjw01jrroqbCi7XHp1FHEiBDJxrAso52JMZWJyi/CLApIiL3rQ==}
-    engines: {node: '>= 20'}
+  litesvm@1.6.6:
+    resolution: {integrity: sha512-tGw1HYFthRbN4UKZQwNGirfeLajOQ8WUPw/HL+SiRfA791Mvza9OqUwVo26U6oAVoUPL+2JAEIJnJGGKZD8alg==}
+    engines: {node: '>= 20.18.0'}
 
   locate-path@2.0.0:
     resolution: {integrity: sha512-NCI2kiDkyR7VeEKm27Kda/iQHyKJe1Bu0FlTbYp3CqJu+9IFe9bLyAjMxf5ZDDbEg+iMPzB5zYyUTSm8wVTKmA==}
@@ -4032,36 +4032,36 @@ snapshots:
     optionalDependencies:
       graceful-fs: 4.2.12
 
-  litesvm-darwin-arm64@1.6.3:
+  litesvm-darwin-arm64@1.6.6:
     optional: true
 
-  litesvm-darwin-x64@1.6.3:
+  litesvm-darwin-x64@1.6.6:
     optional: true
 
-  litesvm-linux-arm64-gnu@1.6.3:
+  litesvm-linux-arm64-gnu@1.6.6:
     optional: true
 
-  litesvm-linux-arm64-musl@1.6.3:
+  litesvm-linux-arm64-musl@1.6.6:
     optional: true
 
-  litesvm-linux-x64-gnu@1.6.3:
+  litesvm-linux-x64-gnu@1.6.6:
     optional: true
 
-  litesvm-linux-x64-musl@1.6.3:
+  litesvm-linux-x64-musl@1.6.6:
     optional: true
 
-  litesvm@1.6.3:
+  litesvm@1.6.6:
     dependencies:
       '@solana-program/system': 0.14.1(@solana/kit@8.6.0)
       '@solana-program/token': 0.16.1(@solana/kit@8.6.0)
       '@solana/kit': 8.6.0
     optionalDependencies:
-      litesvm-darwin-arm64: 1.6.3
-      litesvm-darwin-x64: 1.6.3
-      litesvm-linux-arm64-gnu: 1.6.3
-      litesvm-linux-arm64-musl: 1.6.3
-      litesvm-linux-x64-gnu: 1.6.3
-      litesvm-linux-x64-musl: 1.6.3
+      litesvm-darwin-arm64: 1.6.6
+      litesvm-darwin-x64: 1.6.6
+      litesvm-linux-arm64-gnu: 1.6.6
+      litesvm-linux-arm64-musl: 1.6.6
+      litesvm-linux-x64-gnu: 1.6.6
+      litesvm-linux-x64-musl: 1.6.6
     transitivePeerDependencies:
       - bufferutil
       - fastestsmallesttextencoderdecoder
